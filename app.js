@@ -79,7 +79,7 @@ $('fm').onchange = async e => { const f = e.target.files[0]; if (!f) return; con
 $('fc').onchange = async e => { const f = e.target.files[0]; if (!f) return; const c = parseCsv(await read(f)); push(); Object.assign(S.cm, c); render(); e.target.value = ''; };
 
 // ---- 右のパネル ----
-const PANES = [['book', '説明・課題'], ['monitor', 'モニタ'], ['parts', '部品'], ['check', '検証'], ['ai', 'AI確認'], ['code', 'ニモニック']];
+const PANES = [['book', '説明・課題'], ['monitor', 'タイムチャート'], ['parts', '部品'], ['check', '検証'], ['ai', 'AI確認'], ['code', 'ニモニック']];
 let pane = null;
 function openPane(name) {
   pane = name;
@@ -87,23 +87,48 @@ function openPane(name) {
   drawn = 0;
   for (const [n, label] of PANES) {
     $(`pane-${n}`).hidden = n !== name;
-    const b = $(`rail-${n}`); b.classList.toggle('on', n === name); b.setAttribute('aria-pressed', n === name);
+    const b = $(n === 'monitor' ? 'chartbtn' : `rail-${n}`); b.classList.toggle('on', n === name); b.setAttribute('aria-pressed', n === name);
     if (n === name) $('drawer-title').textContent = label;
   }
 }
-for (const [name, label] of PANES) {
+for (const [name, label] of PANES.filter(p => p[0] !== 'monitor')) {
   const b = iconButton(name === 'ai' ? 'ai' : name, label, () => openPane(pane === name ? null : name), { id: `rail-${name}`, className: 'icon tab' });
   b.append(el('span', { textContent: label.replace('説明・', '').replace('AI確認', 'AI').replace('ニモニック', 'コード') }), el('em', { id: `badge-${name}`, hidden: true }));
   $('rail').append(b);
 }
+
+// ---- 実行(一時停止・コマ送り・チャート) ----
+const labeled = (name, text, label, onclick, props) => {
+  const b = iconButton(name, label, onclick, { className: 'icon tab', ...props });
+  b.append(el('span', { textContent: text }));
+  return b;
+};
+function setPaused(v) {
+  paused = v; drawn = 0;
+  if (!v) $('back').value = 0;
+  drawRun();
+}
+const stepOnce = () => { if (!paused) setPaused(true); tick(100); };
+function drawRun() {
+  const [name, text] = paused ? ['play', '再開'] : ['pause', '一時停止'];
+  const b = labeled(name, text, text, () => setPaused(!paused), { id: 'pause', className: `icon tab${paused ? ' on' : ''}` });
+  $('pause').replaceWith(b);
+  $('pause2').innerHTML = `${icon(name)}<span>${text}</span>`;
+  $('pause2').classList.toggle('on', paused);
+}
+$('run').append(
+  el('button', { id: 'pause' }),
+  labeled('step', 'コマ送り', '0.1秒進める', stepOnce, { id: 'stepbtn' }),
+  labeled('monitor', 'チャート', 'タイムチャート', () => openPane(pane === 'monitor' ? null : 'monitor'), { id: 'chartbtn' }));
+$('pause2').onclick = () => setPaused(!paused);
+$('step2').innerHTML = icon('step'); $('step2').title = '0.1秒進める'; $('step2').setAttribute('aria-label', '0.1秒進める'); $('step2').onclick = stepOnce;
+drawRun();
 openPane(null);
 
 // ---- 装置と操作 ----
 let dockOpen = pref('kv-dock', '1') === '1';
 function drawDockBar() {
   $('dockbar').replaceChildren(
-    iconButton(paused ? 'play' : 'pause', paused ? '再開' : '一時停止', () => { paused = !paused; drawDockBar(); }, { id: 'pause', className: `icon${paused ? ' on' : ''}` }),
-    iconButton('step', '0.1秒進める', () => { if (!paused) { paused = true; drawDockBar(); } tick(100); }, { id: 'stepbtn' }),
     iconButton('reset', '状態をリセット', () => { replaying++; buildSim(); }, { id: 'simreset' }),
     plant ? iconButton(dockOpen ? 'down' : 'up', dockOpen ? '装置図を隠す' : '装置図を表示', () => { dockOpen = !dockOpen; keep('kv-dock', dockOpen ? '1' : '0'); drawDockBar(); }) : '');
   $('machine').hidden = !plant || !dockOpen;
@@ -190,10 +215,18 @@ const on0 = res => new Set(res.filter(x => x[0] === 'on').map(x => key(x[1])));
 // タイムチャートは開いているときだけ、毎秒10回まで描き直す
 function monitor(now) {
   if (pane !== 'monitor' || now - drawn < 100) return;
-  drawn = now; scope.draw();
-  $('clock').textContent = `${(scope.time / 1000).toFixed(1)}秒${paused ? '(停止中)' : ''}`;
+  drawn = now;
+  // 停止中はスライダーで過去(最大60秒)を見返せる
+  const slider = $('back'), max = Math.max(0, Math.min(scope.time, 60000) - scope.span), latest = slider.hidden || +slider.value >= +slider.max;
+  slider.hidden = !paused || max <= 0;
+  slider.max = max;
+  if (latest) slider.value = max;
+  const back = paused ? max - Math.min(max, +slider.value) : 0;
+  scope.draw(back);
+  $('clock').textContent = `${((scope.time - back) / 1000).toFixed(1)}秒`;
 }
 $('span').onchange = () => { scope.span = +$('span').value; drawn = 0; };
+$('back').oninput = () => { drawn = 0; };
 
 // ---- 説明・課題 ----
 function fillPick() {
