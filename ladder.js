@@ -45,7 +45,7 @@ const key = d => d.toUpperCase().replace(/^([A-Z]+)0*(?=\d)/, '$1');
 
 export function createLadder({ root, state, commit, onSave, onRevise, readonly = false }) {
   let tool = 'select', sel = null, map = [], errors = [], live = new Set(), values = new Map(), active = new Set();
-  let showComments = false, density = 'auto', busy = false, note = '';
+  let showComments = false, density = 'auto', busy = false, note = '', locked = false;
   const last = { contact: 'X0', out: 'Y0' };
   const grid = () => state().grid;
 
@@ -148,6 +148,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
   }
   // モニタ: 導通中の接点、電気が届いた配線、ONのコイル、現在値を反映する
   function paint() {
+    if (!locked) return; // 編集中は通電を表示しない
     const conducting = new Set(), coils = new Set();
     map.forEach((m, i) => { if (m && live.has(String(i))) (m.at.startsWith('o,') ? coils : conducting).add(`${m.n}|${m.at}`); });
     for (const e of root.querySelectorAll('.cell')) {
@@ -316,6 +317,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
   }
 
   if (!readonly) root.addEventListener('click', e => {
+    if (locked) return; // モニタ中は編集しない
     const b = e.target.closest('button.gutter');
     if (b) { const i = +b.dataset.n; sel = sel?.n === i && sel.at === null ? null : { n: i, at: null }; note = ''; return draw(); }
     const cell = e.target.closest('.cell'); if (!cell) return close();
@@ -351,6 +353,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
   return {
     draw, close,
     setTool(name) { tool = name; sel = null; draw(); },
+    set locked(v) { locked = v; sel = null; draw(); },
     set comments(v) { showComments = v; draw(); }, get comments() { return showComments; },
     set density(v) { density = v; draw(); }, get density() { return density; },
     add(mnemonic) { change(G => { G.rungs.splice(G.rungs.length - 1, 0, ...fromText(mnemonic).rungs); }); },
