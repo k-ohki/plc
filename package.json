@@ -1,0 +1,11 @@
+{
+  "name": "kv-ladder",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8765 -d web",
+    "build:core": "tools/build-core.sh",
+    "test": "node --test tests/logic.test.mjs && python3 tests/e2e.py",
+    "eval": "python3 tools/eval_ui.py web"
+  }
+}
