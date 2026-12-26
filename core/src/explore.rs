@@ -11,7 +11,7 @@ pub struct Report { pub states: usize, pub complete: bool, pub findings: Vec<Fin
 
 pub fn explore(p: &Program, rules: &[(usize, usize)], limit: usize) -> Report {
     let inputs = p.inputs();
-    let outputs: Vec<usize> = p.written.iter().copied().filter(|&d| p.names[d].starts_with('R')).collect();
+    let outputs: Vec<usize> = p.written.iter().copied().filter(|&d| p.names[d].starts_with('Y')).collect();
     let mut findings: Vec<Finding> = Vec::new();
     let mut nodes: Vec<(State, usize, Option<Event>)> = Vec::new();
     let mut seen: HashMap<State, usize> = HashMap::new();

@@ -1,6 +1,6 @@
 //! JavaScriptとの受け渡し。1行1項目のテキストでやり取りする。
 use crate::explore::{explore, Event};
-use crate::machine::{Arg, Op, Program, State};
+use crate::machine::{Arg, Calc, Op, Program, State};
 use std::cell::RefCell;
 
 thread_local! {
@@ -55,17 +55,17 @@ pub unsafe extern "C" fn scan(ptr: *mut u8, len: usize, dt: u32) -> usize {
         let mut out = String::new();
         for (d, n) in p.names.iter().enumerate() { if st.bits[d] { out += &format!("on\t{n}\n"); } }
         for (i, v) in r.lines { if v { out += &format!("line\t{i}\n"); } }
-        // モニタ用: タイマ(ミリ秒)・カウンタ(回数)の現在値と設定値、ワードの値
-        let value = |a: &Arg| match a { Arg::Num(n) => *n, Arg::Dev(d) => st.words[*d] };
+        // モニタ用: タイマ・カウンタ・データの現在値(PLCと同じ整数)
+        let mut shown = std::collections::BTreeSet::new();
         for (_, op) in &p.ops {
             match op {
-                Op::Timer(d, preset, unit) => out += &format!("timer\t{}\t{}\t{}\n", p.names[*d], st.acc[*d].min(value(preset).max(0) as u64 * unit), value(preset).max(0) as u64 * unit),
-                Op::Counter(d, preset, _) => out += &format!("counter\t{}\t{}\t{}\n", p.names[*d], st.acc[*d], value(preset).max(0)),
-                Op::Mov(_, d) | Op::Inc(d) | Op::Dec(d) => out += &format!("word\t{}\t{}\n", p.names[*d], st.words[*d]),
-                Op::Compare(_, _, x, y) => for a in [x, y] { if let Arg::Dev(d) = a { out += &format!("word\t{}\t{}\n", p.names[*d], st.words[*d]); } },
+                Op::Timer(d, ..) | Op::Counter(d, _) => { shown.insert(*d); }
+                Op::Apply(c, _, _, d) if !matches!(c, Calc::Alt | Calc::Zrst) => { shown.insert(*d); }
+                Op::Compare(_, _, x, y) => for a in [x, y] { if let Arg::Dev(d) = a { shown.insert(*d); } },
                 _ => {}
             }
         }
+        for d in shown { out += &format!("value\t{}\t{}\n", p.names[d], st.words[d]); }
         give(out)
     })
 }

@@ -3,7 +3,7 @@ import { TEMPLATES } from './logic/templates.js';
 import { createLadder } from './ladder.js';
 import { generate, cleanCm } from './ai.js';
 import { el, iconButton, toast } from './dom.js';
-const LOCAL = 'kv-my-circuits';
+const LOCAL = 'mel-my-circuits';
 
 export function createLibrary({ root, insert, afterCheck }) {
   let mine = [], store = null, abort = null;
@@ -18,7 +18,7 @@ export function createLibrary({ root, insert, afterCheck }) {
       if (id) {
         const col = db.collection('data/users/' + id);
         store = { add: t => col.doc(t.id).set(t), remove: t => col.doc(t.id).delete() };
-        col.onSnapshot(s => { mine = s.docs.map(d => ({ ...d.data() })).filter(t => typeof t.il === 'string'); drawMine(); }, () => toast('保存した回路を読み込めませんでした'));
+        col.onSnapshot(s => { mine = s.docs.map(d => ({ ...d.data() })).filter(t => typeof t.il === 'string' && t.plc === 'fx5'); drawMine(); }, () => toast('保存した回路を読み込めませんでした'));
         return;
       }
     } catch {}
@@ -30,7 +30,7 @@ export function createLibrary({ root, insert, afterCheck }) {
   const ready = connect();
   async function save(name, il, cm) {
     await ready;
-    try { await store.add({ id: 'c' + Date.now().toString(36), name: name.slice(0, 30), il, cm: cleanCm(cm) }); toast(`「${name}」を保存しました`); }
+    try { await store.add({ id: 'c' + Date.now().toString(36), name: name.slice(0, 30), il, cm: cleanCm(cm), plc: 'fx5' }); toast(`「${name}」を保存しました`); }
     catch { toast('保存できませんでした'); }
   }
   function drawMine() {

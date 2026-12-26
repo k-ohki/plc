@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 WEB = str(pathlib.Path(__file__).resolve().parent.parent / 'web')
 MOCK = """window.claude={use:async k=>k==='sample'?Object.assign(async(p,o)=>o.onText({text:'指摘はありません(模擬)'}),
- {json:async()=>({name:'模擬回路',il:'LD R000\\nAND R002\\nOUT R500',comments:{R002:'<b>許可</b>'},note:'AND条件を追加'})}):null}"""
+ {json:async()=>({name:'模擬回路',il:'LD X0\\nAND X2\\nOUT Y0',comments:{X2:'<b>許可</b>'},note:'AND条件を追加'})}):null}"""
 OVERLAP = """() => [...document.querySelectorAll('#ladder .rung-svg')].flatMap(s => {
   const t = [...s.querySelectorAll('text')].filter(e => e.textContent).map(e => [e.textContent, e.getBoundingClientRect()]);
   return t.flatMap(([a, r], i) => t.slice(i + 1).filter(([, q]) => Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2).map(([b]) => a + '/' + b)); })"""
@@ -31,7 +31,7 @@ def run(browser, url, w, h):
     page.add_init_script(MOCK)
     page.goto(url)
     page.wait_for_selector('#ladder .rung')
-    src = lambda: page.input_value('#src').split('MODULE_TYPE:0\n')[1].split('END')[0].strip().split('\n')
+    src = lambda: page.input_value('#src').split('END')[0].strip().split('\n')
     pick = lambda name: (page.select_option('#pick', label=name), page.wait_for_timeout(150))
     tool = lambda name: page.click(f'#tools [aria-label="{name}"]')
     cell = lambda n, at: page.click(f'.cell[data-n="{n}"][data-at="{at}"]')
@@ -62,34 +62,39 @@ def run(browser, url, w, h):
 
     pick('3. オンディレイタイマ'); page.hover('#inputs button'); page.mouse.down(); page.wait_for_timeout(700)
     value = page.locator('#ladder .value').first.text_content()
-    ok('タイマの現在値が減算で出る', value.endswith('s') and float(value[:-1]) < 3.0, value)
+    ok('タイマの現在値が加算で出る', 0 < int(value) < 30, value)
     ok('導通中の接点とONのコイルを塗る', page.locator('#ladder .cell.on .state').count() > 0 and page.locator('#ladder .coil.lit').count() > 0)
     ok('通電した配線が色づく', page.locator('#ladder .wire.flow').count() > 0)
     page.mouse.up(); page.click('#simreset'); page.wait_for_timeout(200)
-    ok('リセットで現在値が設定値に戻る', page.locator('#ladder .value').first.text_content() == '3.0s', page.locator('#ladder .value').first.text_content())
+    ok('リセットで現在値が0に戻る', page.locator('#ladder .value').first.text_content() == '0')
     ok('現在値と他の文字が重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])
-    rail('code'); page.fill('#src', 'DEVICE:135\n;MODULE:Main\n;MODULE_TYPE:0\nLD CR2002\nINC DM0\nLD>= DM0 #3\nOUT R500\nEND\nENDH\n'); page.wait_for_timeout(600)
-    ok('データの現在値が出る', int(page.locator('#ladder .value').first.text_content()) > 3)
-    ok('比較命令の回路にも状態と値が出る', page.locator('#ladder pre span.on').count() == 2 and 'DM0=' in page.inner_text('#ladder pre'), page.inner_text('#ladder pre') if page.locator('#ladder pre').count() else '')
-    rail('code')
+    rail('code'); page.fill('#src', 'LDP SM412\nINC D0\nLD>= D0 K1\nOUT Y0\nLD SM400\nADD D0 K100 D10\nEND\n'); page.wait_for_timeout(1700)
+    ok('データの現在値が出る', int(page.locator('#ladder .value').first.text_content()) >= 1)
+    ok('比較接点と応用命令が図になる', page.locator('#ladder pre').count() == 0 and page.locator('#ladder .rung-svg').count() == 4)
+    ok('比較接点と出力が導通する', page.locator('#ladder .cell.on .state').count() >= 1 and page.locator('#ladder .coil.lit').count() == 1)
+    ok('応用命令の文字が重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])
+    page.click('.cell[data-n="1"][data-at="0,0"]'); page.fill('#pop [aria-label="比較する値2"]', 'K5'); page.press('#pop [aria-label="比較する値2"]', 'Tab'); page.wait_for_timeout(100)
+    ok('比較接点を編集できる', 'LD>= D0 K5' in page.input_value('#src'), page.input_value('#src'))
+    page.keyboard.press('Escape'); rail('code')
+    page.fill('#src', 'LD X0\nMC N0 M100\nLD X1\nOUT Y0\nMCR N0\nEND\n') if False else None
 
     pick('4. 自己保持')
     empty = page.locator('.rung.new').get_attribute('class') and page.locator('.rung').count() - 1
     start = src() if page.input_value('#src') else []
     tool('a接点'); cell(empty, '0,0')
     tool('出力'); cell(empty, 'o,0')
-    ok('タップで接点と出力を置ける', src()[-2:] == ['LD R000', 'OUT R500'], src())
+    ok('タップで接点と出力を置ける', src()[-2:] == ['LD X0', 'OUT Y0'], src())
     tool('選択'); cell(empty, '0,0')
     ok('部品の操作が画面内に出る', page.is_visible('#pop') and in_view(page, '#pop'))
-    page.locator('#pop .chips button').filter(has=page.locator('b', has_text=re.compile('^R001$'))).click()
-    ok('デバイスを2タップで変更', src()[-2] == 'LD R001', src())
+    page.locator('#pop .chips button').filter(has=page.locator('b', has_text=re.compile('^X1$'))).click()
+    ok('デバイスを2タップで変更', src()[-2] == 'LD X1', src())
     page.click('#pop [aria-label="b接点"]')
-    ok('接点の種類を変更', src()[-2] == 'LDB R001', src())
+    ok('接点の種類を変更', src()[-2] == 'LDI X1', src())
     page.keyboard.press('Escape')
     ok('Escapeで閉じる', not page.is_visible('#pop'))
     tool('b接点'); cell(empty, '1,0') if page.locator(f'.cell[data-n="{empty}"][data-at="1,0"]').count() else None
     page.click('#undo'); page.click('#redo')
-    ok('元に戻す・やり直す', src()[-2:] == ['LDB R001', 'OUT R500'], src())
+    ok('元に戻す・やり直す', src()[-2:] == ['LDI X1', 'OUT Y0'], src())
     n = page.locator('.rung').count()
     page.click(f'.gutter[data-n="{empty}"]')
     ok('回路の操作が画面内に出る', page.is_visible('#pop') and in_view(page, '#pop'))
@@ -98,7 +103,7 @@ def run(browser, url, w, h):
     page.click('#pop [aria-label="削除"]')
     ok('回路を削除', page.locator('.rung').count() == n)
     page.click(f'.gutter[data-n="{empty}"]'); page.fill('#pop [aria-label="AIへの指示"]', '許可条件を追加'); page.click('#pop [aria-label="AIに指示"]'); page.wait_for_timeout(300)
-    ok('行を選んでAIに指示', src()[-3:] == ['LD R000', 'AND R002', 'OUT R500'], src())
+    ok('行を選んでAIに指示', src()[-3:] == ['LD X0', 'AND X2', 'OUT Y0'], src())
     page.click('#pop [aria-label="よく使う回路に保存"]'); page.wait_for_timeout(200)
     ok('回路を保存', page.locator('#pane-parts .pair').count() == 1)
     ok('コメントのHTMLは文字として扱う', page.locator('#pop b b, .chips small b').count() == 0)
@@ -125,7 +130,7 @@ def run(browser, url, w, h):
     rail('ai'); page.click('#ask'); page.wait_for_timeout(200)
     ok('AI確認', '模擬' in page.inner_text('#ai'))
     rail('code')
-    page.fill('#src', 'DEVICE:135\n;MODULE:Main\n;MODULE_TYPE:0\nLD R000\nOUT R500\nEND\nENDH\n')
+    page.fill('#src', 'LD X0\nOUT Y0\nEND\n')
     ok('コード欄の変更が回路に反映', page.locator('#ladder .rung').count() == 2)
     rail('code')
     ok('パネルを閉じられる', not page.is_visible('#drawer'))
@@ -134,8 +139,8 @@ def run(browser, url, w, h):
     ok('メニューが画面内に出る', in_view(page, '#menu'))
     page.click('#menu button:has-text("コメントを表示")')
     ok('コメント表示', page.locator('.rung-svg .cm').count() > 0)
-    page.set_input_files('#fm', files=[{'name': 'a.mnm', 'mimeType': 'text/plain', 'buffer': 'LD R001\r\nOUT R501\r\nEND\r\nENDH\r\n'.encode('shift_jis')}]); page.wait_for_timeout(200)
-    ok('ニモニックを読み込める', 'LD R001' in page.input_value('#src'))
+    page.set_input_files('#fm', files=[{'name': 'a.txt', 'mimeType': 'text/plain', 'buffer': 'LD X1\r\nOUT Y1\r\nEND\r\n'.encode('shift_jis')}]); page.wait_for_timeout(200)
+    ok('ニモニックを読み込める', 'LD X1' in page.input_value('#src'))
 
     pick('スパッタ装置(簡略)')
     ok('大きい装置例でもラベルが重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])

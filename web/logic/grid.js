@@ -1,24 +1,27 @@
 // グリッド回路のデータと、ニモニックとの相互変換。画面には依存しない。
 // 回路 = { rows: [[cell|null]], out: [output|null], vl: ["行,列境界"] } または { raw: [行] }
-import { parse } from './mnm.js';
+import { parse, CONTACTS } from './mnm.js';
 export const COLS = 12;
-const SUF = { A: '', B: 'B', P: 'P', F: 'F' };
-const op = (join, k) => join === 'LD' ? 'LD' + SUF[k] : join === 'OR' ? 'OR' + SUF[k] : k === 'A' ? 'AND' : 'AN' + SUF[k];
+const NAMES = Object.fromEntries(Object.entries(CONTACTS).map(([name, [join, k]]) => [join + k, name]));
+// セル1個分の命令。比較接点は {k:'CMP', cmp, args}
+const inst = (join, c) => c.k === 'CMP' ? `${join}${c.cmp} ${c.args.join(' ')}` : `${NAMES[join + c.k]} ${c.d}`;
+const BOX = /^(MOV|INC|DEC|ADD|SUB|MUL|DIV|ALT|ZRST)P?$|^MC$/;
+const COIL = /^(OUT|OUTH|OUTHS|SET|RST|PLS|PLF)$/;
 export const emptyRung = () => ({ rows: [[]], out: [null], vl: [] });
 export const isEmpty = g => !g.raw && !g.vl.length && g.out.every(o => !o) && g.rows.every(r => r.every(c => !c));
 
 // ---- ニモニック → グリッド ----
-const isPlain = n => !n ? false : n.items ? n.items.every(isPlain) : !n.cmp && 'kind' in n && n.args.length === 1;
+const isPlain = n => !n ? false : n.items ? n.items.every(isPlain) : n.cmp ? n.args.length === 2 : 'kind' in n && n.args.length === 1;
 const width = n => !n.items ? 1 : n.items.map(width).reduce((a, b) => n.t === 's' ? a + b : Math.max(a, b), 0);
 const height = n => !n.items ? 1 : n.items.map(height).reduce((a, b) => n.t === 's' ? Math.max(a, b) : a + b, 0);
 function layoutRung(rung) {
   const branches = rung.branches;
-  if (!branches.every(b => isPlain(b.cond) && b.outs.every(o => !o.side && ['OUT', 'OUB', 'SET', 'RES', 'DIFU', 'DIFD', 'TMR', 'TMH', 'TMS', 'CNT', 'C', 'INC', 'DEC', 'MOV'].includes(o.op)))) return null;
+  if (!branches.every(b => isPlain(b.cond) && b.outs.every(o => COIL.test(o.op) || BOX.test(o.op)))) return null;
   const g = { rows: [], out: [], vl: [] };
   const row = r => { while (g.rows.length <= r) { g.rows.push([]); g.out.push(null); } return g.rows[r]; };
   const down = (from, to, x) => { if (x > 0) for (let r = from; r < to; r++) if (!g.vl.includes(`${r},${x}`)) g.vl.push(`${r},${x}`); };
   function put(n, r, c) {
-    if (!n.items) { row(r)[c] = { k: n.kind || 'A', d: n.args[0] }; return; }
+    if (!n.items) { row(r)[c] = n.cmp ? { k: 'CMP', cmp: n.cmp, args: [...n.args] } : { k: n.kind, d: n.args[0] }; return; }
     if (n.t === 's') { for (const k of n.items) { put(k, r, c); c += width(k); } return; }
     const w = width(n); let y = r, last = r;
     for (const k of n.items) {
@@ -51,7 +54,7 @@ function layoutRung(rung) {
 }
 export function fromText(text) {
   const model = parse(text), lines = text.replace(/\n+$/, '').split('\n');
-  const end = lines.findIndex(l => /^\s*ENDH?\s*$/i.test(l));
+  const end = lines.findIndex(l => /^\s*F?END\s*$/i.test(l));
   const stop = end < 0 ? lines.length : end;
   const first = model.rungs[0]?.from ?? stop;
   const rungs = model.rungs.map(r => {
@@ -62,13 +65,13 @@ export function fromText(text) {
 }
 
 // ---- グリッド → ニモニック ----
-const sig = e => e.c ? `${e.c.k}:${e.c.d}` : `${e.s ? 's' : 'p'}(${(e.s || e.p).map(sig)})`;
+const sig = e => e.c ? inst('', e.c) : `${e.s ? 's' : 'p'}(${(e.s || e.p).map(sig)})`;
 function emit(e) {
-  if (e.c) return [{ t: `${op('LD', e.c.k)} ${e.c.d}`, at: e.at }];
+  if (e.c) return [{ t: inst('LD', e.c), at: e.at }];
   const [first, ...rest] = e.s || e.p, out = emit(first);
   for (const x of rest) {
-    if (x.c) out.push({ t: `${op(e.s ? 'AND' : 'OR', x.c.k)} ${x.c.d}`, at: x.at });
-    else out.push(...emit(x), { t: e.s ? 'ANL' : 'ORL' });
+    if (x.c) out.push({ t: inst(e.s ? 'AND' : 'OR', x.c), at: x.at });
+    else out.push(...emit(x), { t: e.s ? 'ANB' : 'ORB' });
   }
   return out;
 }
@@ -146,8 +149,8 @@ export function compileRung(g) {
     outs.forEach((o, k) => {
       lines.push({ t: k === 0 ? 'MPS' : k === outs.length - 1 ? 'MPP' : 'MRD' });
       for (const x of lists[k].slice(n)) {
-        if (x.c) lines.push({ t: `${op('AND', x.c.k)} ${x.c.d}`, at: x.at });
-        else lines.push(...emit(x), { t: 'ANL' });
+        if (x.c) lines.push({ t: inst('AND', x.c), at: x.at });
+        else lines.push(...emit(x), { t: 'ANB' });
       }
       lines.push(o.line);
     });
