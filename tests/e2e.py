@@ -117,6 +117,11 @@ def run(browser, url, w, h):
     pick('4. 自己保持'); rail('book') if not page.is_visible('#pane-book') else None
     page.click('#ansb'); page.click('#grade')
     ok('課題を採点できる', page.inner_text('#gresult').startswith('正解'), page.inner_text('#gresult'))
+    page.click('#revert')
+    ok('課題を最初の回路に戻せる', src() == ['LD X0', 'OUT M0', 'LD M0', 'OUT Y0'] and page.inner_text('#gresult') == '', src())
+    page.click('#history [aria-label="元に戻す"]')
+    ok('戻す前の回路にも取り消せる', 'OR M0' in src(), src())
+    ok('課題のボタンがはみ出さない', page.evaluate("(() => { const d = document.querySelector('#drawer').getBoundingClientRect(); return [...document.querySelectorAll('#lesson button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= d.left && r.right <= d.right; }); })()"))
     rail('check'); page.click('#verify')
     ok('自動検証', '状態を調査' in page.inner_text('#result'))
     pick('7. 不具合例: インターロック漏れ')
