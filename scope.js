@@ -1,7 +1,7 @@
 // タイムチャート。デバイスのON/OFFを時間軸で表示する
 const KEEP_MS = 60000;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ORDER = [/^R[01]\d\d$/, /^R[5-9]\d\d$/, /^R/, /^MR/, /^T/, /^C/];
+const ORDER = [/^X/, /^Y/, /^M/, /^ST/, /^T/, /^C/];
 const rank = d => { const i = ORDER.findIndex(r => r.test(d)); return i < 0 ? ORDER.length : i; };
 
 export function createScope(root) {

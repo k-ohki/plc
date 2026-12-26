@@ -4,7 +4,7 @@ import { DEVICES } from './logic/devices.js';
 import { load as compile, scan, verify } from './logic/core.js';
 import { io, key } from './logic/io.js';
 import { grade } from './logic/grade.js';
-import { parse, check, parseCsv } from './logic/mnm.js';
+import { parse, check, parseCsv, fromGxCsv } from './logic/mnm.js';
 import { createLadder, TOOLS } from './ladder.js';
 import { createScope } from './scope.js';
 import { createLibrary } from './library.js';
@@ -13,7 +13,7 @@ import { $, el, iconButton, toast } from './dom.js';
 import { icon } from './icons.js';
 
 const SAMPLES = [...BASIC, ...LESSONS, ...DEVICES], FIRST = BASIC.length;
-const load = n => ({ n, rules: SAMPLES[n].rules?.map(x => [...x]), text: SAMPLES[n].text, cm: { ...SAMPLES[n].cm } });
+const load = n => ({ n, plc: 'fx5', rules: SAMPLES[n].rules?.map(x => [...x]), text: SAMPLES[n].text, cm: { ...SAMPLES[n].cm } });
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -24,7 +24,7 @@ let model, ports = { inputs: [], outputs: [] }, pressed = {}, expire = [], error
 let plant = null, manual = false, live = new Set(), replaying = 0, paused = false, drawn = 0, lastLines = new Set();
 const scope = createScope($('scope'));
 let solved = [];
-try { solved = JSON.parse(localStorage.getItem('kv-solved')) || []; } catch {}
+try { solved = JSON.parse(localStorage.getItem('mel-solved')) || []; } catch {}
 
 // ---- 履歴 ----
 const push = () => { past.push(JSON.stringify(S)); if (past.length > 100) past.shift(); future = []; };
@@ -73,9 +73,12 @@ async function copy() {
 }
 async function read(file) {
   const buf = await file.arrayBuffer();
+  // GX Worksの書き出しはUTF-16のことがある
+  const [x, y] = new Uint8Array(buf);
+  if (x === 0xff && y === 0xfe) return new TextDecoder('utf-16le').decode(buf);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('shift_jis').decode(buf); }
 }
-$('fm').onchange = async e => { const f = e.target.files[0]; if (!f) return; const t = await read(f); push(); S.text = t.replace(/\r\n/g, '\n'); S.cm = {}; S.n = -1; S.rules = []; render(); e.target.value = ''; };
+$('fm').onchange = async e => { const f = e.target.files[0]; if (!f) return; const t = fromGxCsv(await read(f)); push(); S.text = t.replace(/\r\n/g, '\n'); S.cm = {}; S.n = -1; S.rules = []; render(); e.target.value = ''; };
 $('fc').onchange = async e => { const f = e.target.files[0]; if (!f) return; const c = parseCsv(await read(f)); push(); Object.assign(S.cm, c); render(); e.target.value = ''; };
 
 // ---- 右のパネル ----
@@ -179,7 +182,7 @@ function buildSim() {
   const used = new Map();
   for (const r of model.rungs) for (const b of r.branches) for (const o of b.outs) used.set(key(o.args[0]), o.args[0]);
   for (const x of info) if (x[0] === 'input') used.set(key(x[1]), x[1]);
-  scope.reset([...used.values()].filter(d => /^(R|MR|B|LR|T|C)\d/.test(d)), S.cm);
+  scope.reset([...used.values()].filter(d => /^(X|Y|M|L|B|S|F|T|ST|C)\d/.test(d)), S.cm);
   lastLines = new Set(); drawn = 0;
   tick(0);
 }
@@ -194,11 +197,9 @@ function tick(step) {
   const on = new Set(res.filter(x => x[0] === 'on').map(x => key(x[1])));
   lastLines = new Set(res.filter(x => x[0] === 'line').map(x => x[1]));
   const values = new Map(), words = [];
-  for (const [kind, d, v, preset] of res) {
-    // KVのタイマは減算式: 設定値から減り、0で接点ON
-    if (kind === 'timer') values.set(key(d), { text: `${(Math.ceil(Math.max(0, preset - v) / 100) / 10).toFixed(1)}s` });
-    if (kind === 'counter') values.set(key(d), { text: v });
-    if (kind === 'word') { values.set(key(d), { text: v }); words.push(`${d} = ${v}`); }
+  for (const [kind, d, v] of res) if (kind === 'value') {
+    values.set(key(d), { text: v });
+    if (/^[DWR]\d/.test(d)) words.push(`${d} = ${v}`);
   }
   ladder.show(lastLines, values, on0(res));
   scope.push(dt, on0(res), key);
@@ -318,7 +319,7 @@ $('grade').onclick = () => {
   const l = SAMPLES[S.n];
   if (ladder.invalid()) { $('gresult').textContent = '未完成の回路(赤い表示)を直してから採点してください。'; return; }
   const res = grade(S.text, l); replaying++; buildSim();
-  if (res.ok && S.text !== l.answer && !solved.includes(l.name)) { solved.push(l.name); keep('kv-solved', JSON.stringify(solved)); fillPick(); }
+  if (res.ok && S.text !== l.answer && !solved.includes(l.name)) { solved.push(l.name); keep('mel-solved', JSON.stringify(solved)); fillPick(); }
   $('gresult').textContent = res.msg;
 };
 let ctrl = null;
@@ -342,7 +343,7 @@ let resizing = 0;
 new ResizeObserver(() => { cancelAnimationFrame(resizing); resizing = requestAnimationFrame(() => ladder.draw()); }).observe($('ladder'));
 setInterval(() => tick(), 50);
 const boot = d => {
-  if (d?.text !== undefined) S = { n: FIRST, ...d };
+  if (d?.plc === 'fx5') S = { n: FIRST, ...d };
   $('spec').value = S.spec; render();
   ladder.comments = pref('kv-cm', '0') === '1'; ladder.density = pref('kv-density', 'auto');
 };

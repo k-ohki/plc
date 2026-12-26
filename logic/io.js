@@ -4,7 +4,7 @@ export function io(model, cm, inputNames) {
   for (const r of model.rungs) for (const b of r.branches) b.outs.forEach(o => written.add(o.args[0]));
   return {
     inputs: inputNames.map(d => ({ d, name: cm[d] || d, hold: /スイッチ|SW|手動/i.test(cm[d] || '') })),
-    outputs: [...written].filter(d => /^R\d+$/.test(d)).sort()
+    outputs: [...written].filter(d => /^Y\d+$/.test(d)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
       .map(d => ({ d, name: cm[d] || d, motor: /モータ|コンベア|ポンプ|ファン/.test(cm[d] || ''), reverse: /逆/.test(cm[d] || '') })),
   };
 }

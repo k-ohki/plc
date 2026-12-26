@@ -4,7 +4,10 @@ import { $, el, iconButton } from './dom.js';
 import { icon } from './icons.js';
 
 export const TOOLS = [['select', '選択'], ['A', 'a接点'], ['B', 'b接点'], ['P', '立上り'], ['F', '立下り'], ['wire', '横線'], ['vl', '縦線'], ['out', '出力'], ['del', '消去']];
-const OUTS = ['OUT', 'SET', 'RES', 'TMR', 'CNT', 'DIFU', 'DIFD'];
+// 出力の種類: [表示名, 命令, 引数の初期値]
+const OUTS = [['コイル OUT', 'OUT', ['Y0']], ['SET', 'SET', ['M0']], ['RST', 'RST', ['M0']], ['PLS', 'PLS', ['M0']], ['PLF', 'PLF', ['M0']], ['タイマ', 'OUT', ['T0', 'K10']], ['カウンタ', 'OUT', ['C0', 'K3']], ['ALTP', 'ALTP', ['M0']], ['MOV', 'MOV', ['K0', 'D0']], ['INCP', 'INCP', ['D0']], ['ADDP', 'ADDP', ['D0', 'K1', 'D0']], ['SUBP', 'SUBP', ['D0', 'K1', 'D0']]];
+const CMPS = ['=', '<>', '>', '>=', '<', '<='];
+const GLYPH = { '<>': '≠', '>=': '≥', '<=': '≤' };
 const GUTTER = 32, MIN_COLUMN = 360;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -13,30 +16,37 @@ const text = (x, y, s, cls) => `<text x="${x}" y="${y}" class="${cls}">${esc(s)}
 // 配線は接続点(行r, 列x)を持たせ、通電を色で示せるようにする
 const wire = (d, r, x) => `<path class="wire" data-r="${r}" data-x="${x}" d="${d}"/>`;
 
-const current = (x, y, d, init = '0') => `<text x="${x}" y="${y + 20}" class="value" data-d="${esc(d)}" data-init="${esc(init)}">${esc(init)}</text>`;
+const current = (x, y, d) => `<text x="${x}" y="${y + 20}" class="value" data-d="${esc(d)}">0</text>`;
+const isTimer = o => /^OUT/.test(o.op) && /^(T|ST)\d/.test(o.args[0] || '');
+const isCounter = o => o.op === 'OUT' && /^C\d/.test(o.args[0] || '');
+const isWord = o => /^(MOV|INC|DEC|ADD|SUB|MUL|DIV)P?$/.test(o.op);
+// コイルの下に現在値を出す命令。その行は高さを広げる
+const hasValue = o => isTimer(o) || isCounter(o) || isWord(o), VALUE_H = 15;
+const boxText = o => o.args.join(' ');
+const isBox = o => !isTimer(o) && !isCounter(o) && !/^(OUT|SET|RST|PLS|PLF)$/.test(o.op);
+const boxWidth = o => Math.max(o.op.length, boxText(o).length) * 6 + 12;
 
-// 出力は記号で描く。コイルの中は S / R / ↑ / ↓ / タイマ秒 / カウント値だけ
+// 出力は記号で描く。コイルの中は S / R / ↑ / ↓ / 設定値。応用命令は枠に命令とオペランドを書く
 function coil(o, x, y) {
-  const [d = '', v = ''] = o.args, num = +v.replace('#', '');
-  const unit = { TMR: 0.1, TMH: 0.01, TMS: 0.001 }[o.op];
-  const inner = unit ? (v.startsWith('#') ? `${+(num * unit).toFixed(3)}s` : v) : o.op === 'CNT' ? v.replace('#', '')
-    : { OUT: '', SET: 'S', RES: 'R', DIFU: '↑', DIFD: '↓' }[o.op];
-  if (inner === undefined) return { half: 32, svg: `<rect class="sym" x="${x - 32}" y="${y - 8}" width="64" height="16" rx="3"/>` + text(x, y + 4, cut(`${o.op} ${o.args.join(' ')}`, 12), 'in') + (HAS_VALUE.test(o.op) ? current(x, y, valueDevice(o)) : '') };
+  const [d = '', v = ''] = o.args;
+  if (isBox(o)) {
+    const half = boxWidth(o) / 2;
+    return { half, svg: `<rect class="sym" x="${x - half}" y="${y - 8}" width="${half * 2}" height="16" rx="3"/>` + text(x, y - 12, o.op, 'dev') + text(x, y + 3.5, boxText(o), 'in') + (isWord(o) ? current(x, y, o.args.at(-1)) : '') };
+  }
   // タイマ・カウンタは角丸の枠(中は設定値)、それ以外は丸いコイル。現在値は下に出す
-  const wide = unit || o.op === 'CNT', half = wide ? 16 : 9, attr = `data-d="${esc(d)}"`;
+  const wide = isTimer(o) || isCounter(o), attr = `data-d="${esc(d)}"`;
+  const inner = wide ? (o.op === 'OUTH' ? 'H ' : o.op === 'OUTHS' ? 'HS ' : '') + v : { SET: 'S', RST: 'R', PLS: '↑', PLF: '↓' }[o.op];
+  const half = wide ? Math.max(16, inner.length * 3.2 + 5) : 9;
   const shape = wide ? `<rect class="coil" ${attr} x="${x - half}" y="${y - 8}" width="${half * 2}" height="16" rx="8"/>` : `<circle class="coil" ${attr} cx="${x}" cy="${y}" r="9"/>`;
-  return { half, svg: shape + text(x, y - 12, d, 'dev') + (inner ? text(x, y + 3.5, inner, 'in') : '') + (wide ? current(x, y, d, unit ? (v.startsWith('#') ? `${(num * unit).toFixed(1)}s` : '') : '0') : '') };
+  return { half, svg: shape + text(x, y - 12, d, 'dev') + (inner ? text(x, y + 3.5, inner, 'in') : '') + (wide ? current(x, y, d) : '') };
 }
 
-// コイルの下に現在値を出す命令。その行は高さを広げる
-const HAS_VALUE = /^(TM|CNT|MOV|INC|DEC)/, VALUE_H = 15;
-const valueDevice = o => o.op.startsWith('MOV') ? o.args[1] : o.args[0];
 const key = d => d.toUpperCase().replace(/^([A-Z]+)0*(?=\d)/, '$1');
 
 export function createLadder({ root, state, commit, onSave, onRevise, readonly = false }) {
   let tool = 'select', sel = null, map = [], errors = [], live = new Set(), values = new Map(), active = new Set();
   let showComments = false, density = 'auto', busy = false, note = '';
-  const last = { contact: 'R000', out: 'R500' };
+  const last = { contact: 'X0', out: 'Y0' };
   const grid = () => state().grid;
 
   function sync() {
@@ -54,20 +64,23 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     const used = Math.max(0, ...rungs.flatMap(g => g.raw ? [] : g.rows.map(r => r.length)));
     const n = Math.max(8, Math.min(COLS, used + 2), used);
     // 末尾の空の回路は数えない
-    const rows = rungs.reduce((a, g) => a + (g.raw ? g.raw.length : isEmpty(g) ? 0 : g.rows.length + 0.4 * g.out.filter(o => o && HAS_VALUE.test(o.op)).length), 0);
+    const rows = rungs.reduce((a, g) => a + (g.raw ? g.raw.length : isEmpty(g) ? 0 : g.rows.length + 0.4 * g.out.filter(o => o && hasValue(o)).length), 0);
     const width = root.clientWidth - 16, height = root.clientHeight - 16, low = showComments ? 44 : 34, min = low + 2;
     const max = Math.max(1, Math.min(3, Math.floor(width / MIN_COLUMN)));
     const columns = readonly ? 1 : rows * min <= height ? 1 : max;
     const room = readonly || !height ? min : Math.floor(height * columns / (rows + 1));
     const H = density === 'large' ? min + 14 : Math.max(low, Math.min(min + 10, room));
-    const column = (width - (columns - 1) * 16) / columns, OW = column < 440 ? 56 : 80;
+    const column = (width - (columns - 1) * 16) / columns;
+    // 応用命令の枠が入る幅を確保する
+    const boxes = rungs.flatMap(g => g.raw ? [] : g.out.filter(o => o && isBox(o)).map(o => boxWidth(o) + 12));
+    const OW = Math.max(column < 440 ? 56 : 80, ...boxes);
     const W = Math.max(30, Math.min(64, Math.floor((column - GUTTER - OW) / n)));
     return { n, W, H, OW, columns };
   }
 
   function rungSvg(g, index, { n, W, H, OW }) {
     const cm = state().cm, width = n * W + OW, MY = showComments ? H - 22 : H - 11;
-    const extra = g.rows.map((_, r) => g.out[r] && HAS_VALUE.test(g.out[r].op) ? VALUE_H : 0);
+    const extra = g.rows.map((_, r) => g.out[r] && hasValue(g.out[r]) ? VALUE_H : 0);
     const top = extra.reduce((list, e) => [...list, list.at(-1) + H + e], [0]), height = top.at(-1);
     let s = path(`M1 0V${height}M${width - 1} 0V${height}`, 'bus');
     g.rows.forEach((row, r) => {
@@ -78,7 +91,13 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
         const x = c * W, cell = row[c], m = x + W / 2;
         let body = '';
         if (cell?.w) body = wire(`M${x} ${my}h${W}`, r, c);
-        else if (cell) {
+        else if (cell?.k === 'CMP') {
+          // 比較接点: 上に1つ目の値、枠の中に比較記号と2つ目の値
+          const inner = (GLYPH[cell.cmp] || cell.cmp) + cell.args[1], half = Math.min(W / 2 - 1, inner.length * 3 + 3);
+          body = `<rect class="state" x="${m - half}" y="${my - 7}" width="${half * 2}" height="14"/>` + wire(`M${x} ${my}H${m - half}`, r, c) + wire(`M${m + half} ${my}H${x + W}`, r, c + 1) +
+            path(`M${m - half + 3} ${my - 8}h-3v16h3M${m + half - 3} ${my - 8}h3v16h-3`, 'sym') + text(m, my + 3.5, inner, 'in') + text(m, my - 11, cell.args[0], 'dev') +
+            (showComments ? text(m, my + 18, cut(cm[cell.args[0]] || '', Math.floor((W - 4) / 10)), 'cm') : '');
+        } else if (cell) {
           body = `<rect class="state" x="${m - 5}" y="${my - 6}" width="10" height="12"/>` + wire(`M${x} ${my}H${m - 5}`, r, c) + wire(`M${m + 5} ${my}H${x + W}`, r, c + 1) + path(`M${m - 5} ${my - 8}v16M${m + 5} ${my - 8}v16`, 'sym') +
             (cell.k === 'B' ? path(`M${m - 9} ${my + 7}L${m + 9} ${my - 7}`, 'sym') : '') +
             (cell.k === 'P' || cell.k === 'F' ? text(m, my + 4, cell.k === 'P' ? '↑' : '↓', 'in') : '') +
@@ -143,7 +162,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     }
     // コイルの塗り = デバイスがON。現在値は停止中も常に表示する
     for (const e of root.querySelectorAll('.coil[data-d]')) e.classList.toggle('lit', active.has(key(e.dataset.d)));
-    for (const t of root.querySelectorAll('.value')) t.textContent = values.get(key(t.dataset.d))?.text ?? t.dataset.init;
+    for (const t of root.querySelectorAll('.value')) t.textContent = values.get(key(t.dataset.d))?.text ?? '0';
     for (const e of root.querySelectorAll('pre span')) {
       e.classList.toggle('on', conducting.has(`${e.dataset.n}|${e.dataset.at}`) || coils.has(`${e.dataset.n}|${e.dataset.at}`));
       const found = e.textContent.split(/\s+/).slice(1).filter(d => values.has(key(d))).map(d => `${d}=${values.get(key(d)).text}`);
@@ -160,8 +179,8 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     return a === 'o' ? { g, r: +b, o: g.out[+b] } : { g, r: +a, c: +b, cell: g.rows[+a]?.[+b] };
   }
   function devices(filter) {
-    const used = grid().rungs.flatMap(g => g.raw ? [] : [...g.rows.flat().filter(c => c?.d).map(c => c.d), ...g.out.filter(Boolean).map(o => o.args[0])]);
-    return [...new Set([...Object.keys(state().cm), ...used, 'R000', 'R001', 'R002', 'MR000', 'MR001', 'T0', 'T1', 'C0', 'R500', 'R501'])]
+    const used = grid().rungs.flatMap(g => g.raw ? [] : [...g.rows.flat().filter(c => c?.d).map(c => c.d), ...g.out.filter(Boolean).flatMap(o => o.args)]);
+    return [...new Set([...Object.keys(state().cm), ...used, 'X0', 'X1', 'X2', 'M0', 'M1', 'T0', 'T1', 'C0', 'D0', 'Y0', 'Y1'])]
       .filter(d => d && filter.test(d)).sort();
   }
   function chips(list, value, pick) {
@@ -178,7 +197,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
   function rungPanel(i) {
     const g = grid().rungs[i], isNew = i === grid().rungs.length - 1;
     const act = (name, label, a) => iconButton(name, label, () => rowAction(i, a));
-    const input = el('input', { placeholder: isNew ? '作りたい回路をAIに伝える' : '例: 停止条件にR002を追加', 'aria-label': 'AIへの指示', className: 'grow' });
+    const input = el('input', { placeholder: isNew ? '作りたい回路をAIに伝える' : '例: 停止条件にX2を追加', 'aria-label': 'AIへの指示', className: 'grow' });
     const go = iconButton('send', 'AIに指示', () => { if (input.value.trim() && !busy) revise(i, input.value.trim()); }, { disabled: busy, className: 'icon primary' });
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) go.click(); };
     return [
@@ -189,34 +208,48 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
       note ? el('p', { textContent: note, role: 'status' }) : null,
     ];
   }
+  // 値やデバイスを直接入力する欄
+  function field(value, label, apply) {
+    const i = el('input', { value, size: 6, 'aria-label': label });
+    i.onchange = () => { const v = i.value.trim().toUpperCase(); if (/^(K-?\d+|H[0-9A-F]+|[A-Z]+\d+)$/.test(v)) apply(v); else i.value = value; };
+    return i;
+  }
   function partPanel(t) {
+    if (t.cell?.k === 'CMP') {
+      const set = fn => change(() => fn(cellOf().cell));
+      const select = el('select', { 'aria-label': '比較の種類' }, ...CMPS.map(v => new Option(GLYPH[v] || v, v, false, v === t.cell.cmp)));
+      select.onchange = () => set(c => c.cmp = select.value);
+      return [
+        el('header', {}, el('strong', { textContent: '比較接点' }), iconButton('close', '閉じる', close)),
+        el('div', { className: 'line' }, field(t.cell.args[0], '比較する値1', v => set(c => c.args[0] = v)), select, field(t.cell.args[1], '比較する値2', v => set(c => c.args[1] = v))),
+        el('button', { type: 'button', textContent: '接点に戻す', onclick: () => change(() => { t.g.rows[t.r][t.c] = { k: 'A', d: last.contact }; }) }),
+        commentInput(t.cell.args[0]),
+      ];
+    }
     if (t.cell && !t.cell.w) return [
       el('header', {}, el('strong', { textContent: '接点' }), iconButton('close', '閉じる', close)),
-      el('div', { className: 'segment' }, ...['A', 'B', 'P', 'F'].map(k => iconButton(k, TOOLS.find(x => x[0] === k)[1], () => change(() => { cellOf().cell.k = k; }), { className: `icon${t.cell.k === k ? ' on' : ''}` }))),
-      chips(devices(/^(R|MR|T|C|CR)\d/), t.cell.d, d => { last.contact = d; change(() => { cellOf().cell.d = d; }); }),
+      el('div', { className: 'segment' }, ...['A', 'B', 'P', 'F'].map(k => iconButton(k, TOOLS.find(x => x[0] === k)[1], () => change(() => { cellOf().cell.k = k; }), { className: `icon${t.cell.k === k ? ' on' : ''}` })),
+        el('button', { type: 'button', textContent: '比較', onclick: () => change(() => { t.g.rows[t.r][t.c] = { k: 'CMP', cmp: '=', args: ['D0', 'K1'] }; }) })),
+      chips(devices(/^(X|Y|M|L|B|S|T|ST|C|SM)\d/), t.cell.d, d => { last.contact = d; change(() => { cellOf().cell.d = d; }); }),
       commentInput(t.cell.d),
     ];
     if (!t.o) return null;
-    const o = t.o, kind = o.op, set = fn => change(() => fn(cellOf().o));
-    const select = el('select', { 'aria-label': '出力の種類' }, ...[...new Set([...OUTS, kind])].map(v => new Option(v, v, false, v === kind)));
+    const o = t.o, set = fn => change(() => fn(cellOf().o));
+    const type = OUTS.findIndex(x => isTimer(o) ? x[0] === 'タイマ' : isCounter(o) ? x[0] === 'カウンタ' : x[1] === o.op && x[2].length === o.args.length);
+    const select = el('select', { 'aria-label': '出力の種類' }, ...(type < 0 ? [new Option(o.op, -1, true, true)] : []), ...OUTS.map((x, k) => new Option(x[0], k, false, k === type)));
     select.onchange = () => set(x => {
-      x.op = select.value;
-      const d = x.op === 'TMR' ? 'T0' : x.op === 'CNT' ? 'C0' : /^[TC]\d/.test(x.args[0]) ? 'R500' : x.args[0];
-      x.args = x.op === 'TMR' ? [d, '#10'] : x.op === 'CNT' ? [d, '#3', 'R000'] : [d];
+      const [, op, args] = OUTS[+select.value];
+      // コイルの仲間どうしならデバイスを引き継ぐ
+      const keepDevice = args.length === 1 && x.args.length === 1 && /^(Y|M)\d/.test(x.args[0]);
+      x.op = op; x.args = keepDevice ? [x.args[0]] : [...args];
     });
-    const filter = kind === 'TMR' ? /^T\d/ : kind === 'CNT' ? /^C\d/ : kind === 'RES' ? /^(R|MR|T|C)\d/ : /^(R|MR)\d/;
-    const extra = [];
-    if (/^#\d+$/.test(o.args[1] || '')) {
-      const v = el('input', { type: 'number', min: 1, value: o.args[1].slice(1), 'aria-label': '設定値', size: 6 });
-      v.onchange = () => set(x => x.args[1] = '#' + Math.max(1, Math.floor(+v.value) || 1));
-      extra.push(v, el('span', { textContent: kind === 'CNT' ? '回' : '設定値' }));
-    }
-    if (kind === 'CNT') {
-      const s = el('select', { 'aria-label': '数える入力' }, ...devices(/^(R|MR)\d/).map(d => new Option(`入力 ${d}`, d, false, d === o.args[2])));
-      s.onchange = () => set(x => x.args[2] = s.value); extra.push(s);
-    }
-    return [
-      el('header', {}, el('strong', { textContent: '出力' }), iconButton('close', '閉じる', close)),
+    const header = el('header', {}, el('strong', { textContent: '出力' }), iconButton('close', '閉じる', close));
+    if (isWord(o)) return [header,
+      el('div', { className: 'line' }, select, ...o.args.map((v, k) => field(v, `オペランド${k + 1}`, n => set(x => x.args[k] = n)))),
+      commentInput(o.args.at(-1))];
+    const filter = isTimer(o) ? /^(T|ST)\d/ : isCounter(o) ? /^C\d/ : o.op === 'RST' ? /^(Y|M|T|ST|C|D)\d/ : /^(Y|M|L|B|S)\d/;
+    const extra = isTimer(o) || isCounter(o) ? [field(o.args[1], '設定値', v => set(x => x.args[1] = v)), el('span', { textContent: isCounter(o) ? '回' : o.op === 'OUTH' ? '×10ms' : o.op === 'OUTHS' ? '×1ms' : '×100ms' })] : [];
+    return [header,
       el('div', { className: 'line' }, select, ...extra),
       chips(devices(filter), o.args[0], d => { last.out = d; set(x => x.args[0] = d); }),
       commentInput(o.args[0]),
