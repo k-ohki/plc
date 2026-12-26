@@ -8,6 +8,7 @@
 </head><body>
 <header id="top">
   <select id="pick" aria-label="プログラム"></select>
+  <div id="run" role="group" aria-label="実行"></div>
   <div id="tools" role="toolbar" aria-label="作図道具"></div>
   <div id="history"></div>
 </header>
@@ -36,7 +37,8 @@
     </div>
     <div class="pane" id="pane-parts"></div>
     <div class="pane" id="pane-monitor">
-      <div class="scope-head"><span id="clock"></span><select id="span" aria-label="表示する時間"><option value="5000">5秒</option><option value="10000" selected>10秒</option><option value="30000">30秒</option><option value="60000">60秒</option></select></div>
+      <div class="scope-head"><button type="button" id="pause2"></button><button type="button" id="step2" class="icon"></button><span id="clock"></span><select id="span" aria-label="表示する時間"><option value="5000">5秒</option><option value="10000" selected>10秒</option><option value="30000">30秒</option><option value="60000">60秒</option></select></div>
+      <input type="range" id="back" min="0" value="0" step="100" aria-label="過去にさかのぼる" hidden>
       <div id="scope"></div>
       <div id="words"></div>
     </div>

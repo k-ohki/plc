@@ -55,7 +55,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     const n = Math.max(8, Math.min(COLS, used + 2), used);
     // 末尾の空の回路は数えない
     const rows = rungs.reduce((a, g) => a + (g.raw ? g.raw.length : isEmpty(g) ? 0 : g.rows.length + 0.4 * g.out.filter(o => o && HAS_VALUE.test(o.op)).length), 0);
-    const width = root.clientWidth - 16, height = root.clientHeight - 16, low = showComments ? 44 : 28, min = low + 2;
+    const width = root.clientWidth - 16, height = root.clientHeight - 16, low = showComments ? 44 : 34, min = low + 2;
     const max = Math.max(1, Math.min(3, Math.floor(width / MIN_COLUMN)));
     const columns = readonly ? 1 : rows * min <= height ? 1 : max;
     const room = readonly || !height ? min : Math.floor(height * columns / (rows + 1));

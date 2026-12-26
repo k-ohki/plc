@@ -20,12 +20,13 @@ export function createScope(root) {
     },
     set span(ms) { span = ms; }, get span() { return span; },
     get time() { return time; },
-    draw() {
+    // back: 最新から何ミリ秒さかのぼって表示するか
+    draw(back = 0) {
       const width = Math.max(240, root.clientWidth), left = 92, H = 26, top = 16, plot = width - left - 4;
-      const start = Math.max(0, time - span), x = t => +(left + plot * (t - start) / span).toFixed(1);
+      const start = Math.max(0, time - back - span), end = start + span, x = t => +(left + plot * (t - start) / span).toFixed(1);
       let s = '';
       const step = span <= 5000 ? 1000 : span <= 10000 ? 2000 : 10000;
-      for (let t = Math.ceil(start / step) * step; t <= start + span; t += step) {
+      for (let t = Math.ceil(start / step) * step; t <= end; t += step) {
         s += `<path class="grid" d="M${x(t)} ${top}V${top + devices.length * H}"/><text x="${x(t)}" y="11" text-anchor="middle" class="sub-text">${t / 1000}s</text>`;
       }
       devices.forEach((d, i) => {
@@ -33,12 +34,13 @@ export function createScope(root) {
         const level = sample => sample.state[i] === '1' ? hi : lo;
         let line = '', fill = '';
         for (let k = 0; k < samples.length; k++) {
-          const from = Math.max(samples[k].time, start), to = k + 1 < samples.length ? samples[k + 1].time : time;
-          if (to < start) continue;
+          const from = Math.max(samples[k].time, start), to = Math.min(k + 1 < samples.length ? samples[k + 1].time : time, end);
+          if (to < start || from > end) continue;
           line += `${line ? 'V' : `M${x(from)} `}${level(samples[k])}H${x(to)}`;
           if (samples[k].state[i] === '1') fill += `<rect class="high" x="${x(from)}" y="${hi}" width="${Math.max(0, x(to) - x(from))}" height="${lo - hi}"/>`;
         }
-        const now = samples.at(-1)?.state[i] === '1';
+        // 名前の強調は表示範囲の右端の状態
+        const now = samples.findLast(p => p.time <= end)?.state[i] === '1';
         const note = comments[d] || '';
         s += `<path class="grid" d="M0 ${y + H}H${width}"/><text x="0" y="${y + (note ? 12 : 17)}" font-weight="${now ? 700 : 400}">${esc(d)}</text>` +
           (note ? `<text x="0" y="${y + 23}" class="sub-text">${esc(note.length > 8 ? note.slice(0, 8) + '…' : note)}</text>` : '') +
