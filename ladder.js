@@ -10,6 +10,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const path = (d, cls = '') => `<path class="${cls}" d="${d}"/>`;
 const text = (x, y, s, cls) => `<text x="${x}" y="${y}" class="${cls}">${esc(s)}</text>`;
+// 配線は接続点(行r, 列x)を持たせ、通電を色で示せるようにする
+const wire = (d, r, x) => `<path class="wire" data-r="${r}" data-x="${x}" d="${d}"/>`;
 
 // 出力は記号で描く。コイルの中は S / R / ↑ / ↓ / タイマ秒 / カウント値だけ
 function coil(o, x, y) {
@@ -18,14 +20,15 @@ function coil(o, x, y) {
   const inner = unit ? (v.startsWith('#') ? `${+(num * unit).toFixed(3)}s` : v) : o.op === 'CNT' ? v.replace('#', '')
     : { OUT: '', SET: 'S', RES: 'R', DIFU: '↑', DIFD: '↓' }[o.op];
   if (inner === undefined) return { half: 32, svg: `<rect class="sym" x="${x - 32}" y="${y - 8}" width="64" height="16" rx="3"/>` + text(x, y + 4, cut(`${o.op} ${o.args.join(' ')}`, 12), 'in') };
-  // タイマ・カウンタは角丸の枠、それ以外は丸いコイル
-  const wide = unit || o.op === 'CNT', half = wide ? 16 : 9;
-  const shape = wide ? `<rect class="coil" x="${x - 16}" y="${y - 8}" width="32" height="16" rx="8"/>` : `<circle class="coil" cx="${x}" cy="${y}" r="9"/>`;
-  return { half, svg: shape + text(x, y - 12, d, 'dev') + (inner ? text(x, y + 3.5, inner, 'in') : '') };
+  // タイマ・カウンタは角丸の枠(中は現在値/設定値)、それ以外は丸いコイル
+  const wide = unit || o.op === 'CNT', half = wide ? 24 : 9;
+  const shape = wide ? `<rect class="coil" x="${x - half}" y="${y - 8}" width="${half * 2}" height="16" rx="8"/>` : `<circle class="coil" cx="${x}" cy="${y}" r="9"/>`;
+  const value = wide ? `<text x="${x}" y="${y + 3.5}" class="in value" data-d="${esc(d)}" data-preset="${esc(inner)}">${esc(inner)}</text>` : inner ? text(x, y + 3.5, inner, 'in') : '';
+  return { half, svg: shape + text(x, y - 12, d, 'dev') + value };
 }
 
 export function createLadder({ root, state, commit, onSave, onRevise, readonly = false }) {
-  let tool = 'select', sel = null, map = [], errors = [], live = new Set();
+  let tool = 'select', sel = null, map = [], errors = [], live = new Set(), values = new Map();
   let showComments = false, density = 'auto', busy = false, note = '';
   const last = { contact: 'R000', out: 'R500' };
   const grid = () => state().grid;
@@ -66,9 +69,9 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
       for (let c = 0; c < n; c++) {
         const x = c * W, cell = row[c], m = x + W / 2;
         let body = '';
-        if (cell?.w) body = path(`M${x} ${my}h${W}`);
+        if (cell?.w) body = wire(`M${x} ${my}h${W}`, r, c);
         else if (cell) {
-          body = path(`M${x} ${my}H${m - 5}M${m + 5} ${my}H${x + W}`) + path(`M${m - 5} ${my - 8}v16M${m + 5} ${my - 8}v16`, 'sym') +
+          body = wire(`M${x} ${my}H${m - 5}`, r, c) + wire(`M${m + 5} ${my}H${x + W}`, r, c + 1) + path(`M${m - 5} ${my - 8}v16M${m + 5} ${my - 8}v16`, 'sym') +
             (cell.k === 'B' ? path(`M${m - 9} ${my + 7}L${m + 9} ${my - 7}`, 'sym') : '') +
             (cell.k === 'P' || cell.k === 'F' ? text(m, my + 4, cell.k === 'P' ? '↑' : '↓', 'in') : '') +
             text(m, my - 11, cell.d, 'dev') + (showComments ? text(m, my + 18, cut(cm[cell.d] || '', Math.floor((W - 4) / 10)), 'cm') : '');
@@ -82,13 +85,13 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
         row.forEach((c, x) => { if (c) reach = x + 1; });
         for (const v of g.vl) { const [vr, vx] = v.split(',').map(Number); if (vr === r || vr === r - 1) reach = Math.max(reach, vx); }
         const m = ox + OW / 2, c = coil(o, m, my);
-        body = path(`M${reach * W} ${my}H${m - c.half}M${m + c.half} ${my}H${width - 1}`) + c.svg +
+        body = wire(`M${reach * W} ${my}H${m - c.half}`, r, reach) + path(`M${m + c.half} ${my}H${width - 1}`) + c.svg +
           (showComments ? text(m, my + 18, cut(cm[o.args[0]] || '', 8), 'cm') : '');
       }
       s += cellGroup(`o,${r}`, ox, OW, body, ' out');
     });
-    for (const v of g.vl) { const [r, x] = v.split(',').map(Number); s += path(`M${x * W} ${r * H + MY}v${H}`, `vl" data-v="${v}`); }
-    return `<svg class="rung-svg${W < 40 ? ' narrow' : ''}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${s}</svg>`;
+    for (const v of g.vl) { const [r, x] = v.split(',').map(Number); s += wire(`M${x * W} ${r * H + MY}v${H}`, r, x); }
+    return `<svg data-rung="${index}" class="rung-svg${W < 40 ? ' narrow' : ''}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${s}</svg>`;
   }
 
   function draw() {
@@ -105,11 +108,35 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     paint();
     popover();
   }
-  // 通電中の部品と線に印を付ける
+  // 左の母線から電気が届いている接続点を求める
+  function powered(g, conducts) {
+    const links = new Map();
+    const link = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) { if (!links.has(x)) links.set(x, []); links.get(x).push(y); } };
+    const node = (r, x) => x ? `${r},${x}` : 'bus';
+    g.rows.forEach((row, r) => row.forEach((c, x) => { if (c && (c.w || conducts(`${r},${x}`))) link(node(r, x), node(r, x + 1)); }));
+    for (const v of g.vl) { const [r, x] = v.split(',').map(Number); link(node(r, x), node(r + 1, x)); }
+    const seen = new Set(['bus']);
+    for (const a of seen) for (const b of links.get(a) || []) seen.add(b);
+    return { has: (r, x) => seen.has(node(r, x)) };
+  }
+  // モニタ: 導通中の接点、電気が届いた配線、ONのコイル、現在値を反映する
   function paint() {
-    const on = new Set();
-    map.forEach((m, i) => { if (m && live.has(String(i))) on.add(`${m.n}|${m.at}`); });
-    for (const e of root.querySelectorAll('.cell')) e.classList.toggle('on', on.has(`${e.dataset.n}|${e.dataset.at}`));
+    const conducting = new Set(), coils = new Set();
+    map.forEach((m, i) => { if (m && live.has(String(i))) (m.at.startsWith('o') ? coils : conducting).add(`${m.n}|${m.at}`); });
+    for (const e of root.querySelectorAll('.cell')) {
+      const k = `${e.dataset.n}|${e.dataset.at}`;
+      e.classList.toggle('on', conducting.has(k) || coils.has(k));
+    }
+    for (const svg of root.querySelectorAll('.rung-svg')) {
+      const i = svg.dataset.rung, g = grid().rungs[i];
+      if (!g || g.raw) continue;
+      const power = powered(g, at => conducting.has(`${i}|${at}`));
+      for (const w of svg.querySelectorAll('.wire')) w.classList.toggle('flow', power.has(+w.dataset.r, +w.dataset.x));
+    }
+    for (const t of root.querySelectorAll('.value')) {
+      const v = values.get(t.dataset.d);
+      t.textContent = v && v.now > 0 ? `${v.text}/${t.dataset.preset}` : t.dataset.preset;
+    }
   }
 
   // ---- 選択した部品・回路の操作(その場に出す) ----
@@ -283,7 +310,7 @@ export function createLadder({ root, state, commit, onSave, onRevise, readonly =
     set density(v) { density = v; draw(); }, get density() { return density; },
     add(mnemonic) { change(G => { G.rungs.splice(G.rungs.length - 1, 0, ...fromText(mnemonic).rungs); }); },
     invalid: () => errors.length,
-    show(lines) { live = lines; paint(); },
+    show(lines, current = values) { live = lines; values = current; paint(); },
     selectLine(i) { const m = map[i]; if (!m) return; tool = 'select'; sel = m; draw(); root.querySelector('.cell.sel')?.scrollIntoView({ block: 'center' }); },
   };
 }

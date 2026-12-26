@@ -53,7 +53,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .cell > rect:first-child { fill: transparent; stroke: none; }
 .cell:hover > rect:first-child { stroke: var(--line); }
 .cell.sel > rect:first-child { fill: var(--sel-bg); stroke: var(--sel); }
-.rung-svg .cell.on path, .rung-svg .cell.on .sym { stroke: var(--live); stroke-width: 2.4; }
+.rung-svg .cell.on .sym { stroke: var(--live); stroke-width: 2.4; }
+.rung-svg path.wire.flow { stroke: var(--live); stroke-width: 2.4; }
 .rung-svg .cell.on .coil { stroke: var(--live); stroke-width: 2.4; fill: var(--live-bg); }
 .rung-svg .cell.on text.dev, .rung-svg .cell.on text.in { fill: var(--live); font-weight: 700; }
 .rung.new { opacity: .55; }
@@ -89,7 +90,18 @@ main { flex: 1; display: flex; min-height: 0; }
 #machine .frame { stroke: var(--edge); } #machine .off { fill: var(--line); } #machine .mark { stroke: var(--edge); stroke-dasharray: 4 3; }
 #machine .yellow { fill: #f2b200; } #machine .green, #machine .run { fill: var(--live); } #machine .red { fill: var(--bad); } #machine .blue { fill: var(--sel); }
 #machine .water { fill: #6aaee8; stroke: none; } #machine .part { fill: var(--edge); } #machine .ring { stroke: var(--sel); stroke-width: 3; } #machine .plasma { stroke: #8e5bd9; stroke-width: 3; }
-#dockbar { display: flex; flex-direction: column; justify-content: center; }
+#dockbar { display: flex; align-items: center; align-self: center; }
+#dock.device #dockbar { display: grid; grid-template-columns: 44px 44px; }
+/* タイムチャート */
+.scope-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.scope-head span { flex: 1; font-variant-numeric: tabular-nums; }
+#scope svg { display: block; width: 100%; }
+#scope text { fill: var(--ink); font-size: 10px; font-variant-numeric: tabular-nums; }
+#scope .sub-text { fill: var(--sub); }
+#scope .grid { stroke: var(--line); stroke-width: 1; fill: none; }
+#scope .wave { stroke: var(--sub); stroke-width: 1.4; fill: none; }
+#scope .wave.now { stroke: var(--live); stroke-width: 1.8; }
+#scope .high { fill: var(--live-bg); stroke: none; }
 
 /* 右のパネル */
 #rail { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--chrome); border-left: 1px solid var(--line); }
@@ -141,4 +153,23 @@ h2 { font-size: 15px; margin: 0; } h3 { font-size: 13px; margin: 16px 0 8px; } h
   #pick { flex-basis: 150px; }
   #tools button { width: 40px; }
   #tools button:nth-child(2), #tools button:nth-child(6), #tools button:nth-child(9) { margin-left: 4px; }
+}
+
+/* 狭い画面では道具を2段目に送る */
+@media (max-width: 700px) {
+  #top { height: auto; flex-wrap: wrap; justify-content: space-between; padding: 4px; row-gap: 0; }
+  #tools { order: 3; width: 100%; justify-content: space-between; }
+  #tools button, #tools button:nth-child(n) { margin: 0; width: auto; min-width: 0; flex: 1; }
+  #rail { width: 48px; }
+  #rail button.tab { width: 44px; }
+  #menu { top: 100px; }
+}
+
+/* 狭い画面ではパネルを下の段に置く(回路の幅を保ち、操作ボタンも隠さない) */
+@media (max-width: 700px) {
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: minmax(0, 1fr) auto; }
+  #work { grid-area: 1 / 1; min-height: 0; }
+  #drawer { grid-area: 2 / 1; width: auto; height: 36dvh; border-left: 0; border-top: 1px solid var(--edge); }
+  #rail { grid-area: 1 / 2 / 3 / 3; }
+  #machine svg { height: 100px; }
 }
