@@ -20,6 +20,8 @@ const P = {
   rowAdd: '<path d="M4 6h16M4 11h16M12 15v7M8.500 18.5h7"/>', copy: '<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>',
   star: '<path d="M12 3l2.800 6 6.200.700-4.600 4.400 1.200 6.400L12 17.300 6.400 20.500l1.200-6.400L3 9.700 9.200 9z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+  monitor: '<path d="M3 17h4V7h5v10h4v-6h5"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>', play: '<path d="M7 4l12 8-12 8z"/>', step: '<path d="M6 5l9 7-9 7zM18 5v14"/>',
   send: '<path d="M4 12l17-8-6 17-3-7z"/>',
 };
 export const icon = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[name]}</svg>`;

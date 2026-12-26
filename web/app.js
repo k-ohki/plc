@@ -6,6 +6,7 @@ import { io, key } from './logic/io.js';
 import { grade } from './logic/grade.js';
 import { parse, check, parseCsv } from './logic/mnm.js';
 import { createLadder, TOOLS } from './ladder.js';
+import { createScope } from './scope.js';
 import { createLibrary } from './library.js';
 import { generate, review } from './ai.js';
 import { $, el, iconButton, toast } from './dom.js';
@@ -16,9 +17,12 @@ const load = n => ({ n, rules: SAMPLES[n].rules?.map(x => [...x]), text: SAMPLES
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-let S = { ...load(FIRST), spec: '' }, past = [], future = [];
+// 初回は回路と装置の動きがそろって見える例を開く
+const START = SAMPLES.findIndex(s => s.name === 'UFOキャッチャー');
+let S = { ...load(START), spec: '' }, past = [], future = [];
 let model, ports = { inputs: [], outputs: [] }, pressed = {}, expire = [], errors = [], last = performance.now();
-let plant = null, manual = false, live = new Set(), replaying = 0;
+let plant = null, manual = false, live = new Set(), replaying = 0, paused = false, drawn = 0, lastLines = new Set();
+const scope = createScope($('scope'));
 let solved = [];
 try { solved = JSON.parse(localStorage.getItem('kv-solved')) || []; } catch {}
 
@@ -75,11 +79,12 @@ $('fm').onchange = async e => { const f = e.target.files[0]; if (!f) return; con
 $('fc').onchange = async e => { const f = e.target.files[0]; if (!f) return; const c = parseCsv(await read(f)); push(); Object.assign(S.cm, c); render(); e.target.value = ''; };
 
 // ---- 右のパネル ----
-const PANES = [['book', '説明・課題'], ['parts', '部品'], ['check', '検証'], ['ai', 'AI確認'], ['code', 'ニモニック']];
+const PANES = [['book', '説明・課題'], ['monitor', 'モニタ'], ['parts', '部品'], ['check', '検証'], ['ai', 'AI確認'], ['code', 'ニモニック']];
 let pane = null;
 function openPane(name) {
   pane = name;
   $('drawer').hidden = !name;
+  drawn = 0;
   for (const [n, label] of PANES) {
     $(`pane-${n}`).hidden = n !== name;
     const b = $(`rail-${n}`); b.classList.toggle('on', n === name); b.setAttribute('aria-pressed', n === name);
@@ -97,6 +102,8 @@ openPane(null);
 let dockOpen = pref('kv-dock', '1') === '1';
 function drawDockBar() {
   $('dockbar').replaceChildren(
+    iconButton(paused ? 'play' : 'pause', paused ? '再開' : '一時停止', () => { paused = !paused; drawDockBar(); }, { id: 'pause', className: `icon${paused ? ' on' : ''}` }),
+    iconButton('step', '0.1秒進める', () => { if (!paused) { paused = true; drawDockBar(); } tick(100); }, { id: 'stepbtn' }),
     iconButton('reset', '状態をリセット', () => { replaying++; buildSim(); }, { id: 'simreset' }),
     plant ? iconButton(dockOpen ? 'down' : 'up', dockOpen ? '装置図を隠す' : '装置図を表示', () => { dockOpen = !dockOpen; keep('kv-dock', dockOpen ? '1' : '0'); drawDockBar(); }) : '');
   $('machine').hidden = !plant || !dockOpen;
@@ -143,21 +150,49 @@ function buildSim() {
     return e;
   }));
   drawDockBar();
-  tick();
+  // モニタ対象: 回路に出てくるビットデバイス
+  const used = new Map();
+  for (const r of model.rungs) for (const b of r.branches) for (const o of b.outs) used.set(key(o.args[0]), o.args[0]);
+  for (const x of info) if (x[0] === 'input') used.set(key(x[1]), x[1]);
+  scope.reset([...used.values()].filter(d => /^(R|MR|B|LR|T|C)\d/.test(d)), S.cm);
+  lastLines = new Set(); drawn = 0;
+  tick(0);
 }
-function tick() {
-  const now = performance.now(), dt = Math.min(now - last, 200); last = now;
+// step: 一時停止中に指定ミリ秒だけ進める
+function tick(step) {
+  const now = performance.now(), elapsed = Math.min(now - last, 200); last = now;
+  if (paused && step === undefined) return monitor(now);
+  const dt = step ?? elapsed;
   const sensed = plant && !manual ? plant.d.sense(plant.s) : [];
   const res = scan([...ports.inputs.filter(p => pressed[p.d]).map(p => p.d), ...sensed, ...expire].join(' '), Math.round(dt));
   expire = [];
   const on = new Set(res.filter(x => x[0] === 'on').map(x => key(x[1])));
-  ladder.show(new Set(res.filter(x => x[0] === 'line').map(x => x[1])));
+  lastLines = new Set(res.filter(x => x[0] === 'line').map(x => x[1]));
+  const values = new Map(), words = [];
+  for (const [kind, d, v, preset] of res) {
+    if (kind === 'timer') values.set(d, { now: +v, text: (Math.floor(+v / 100) / 10).toFixed(1) });
+    if (kind === 'counter') values.set(d, { now: +v, text: v });
+    if (kind === 'word') words.push(`${d} = ${v}`);
+  }
+  ladder.show(lastLines, values);
+  scope.push(dt, on0(res), key);
+  const list = [...new Set(words)].join('  ');
+  if ($('words').textContent !== list) $('words').textContent = list;
   for (const e of $('outputs').children) { const v = on.has(key(e.dataset.d)); e.classList.toggle('on', v); e.setAttribute('aria-label', `${e.textContent} ${v ? 'ON' : 'OFF'}`); }
   live = on;
   if (plant) { plant.d.step(plant.s, has, held, dt / 1000); if (dockOpen) drawMachine(); }
   const warn = errors.length ? '未対応の命令があります。動作と検証の結果は信用できません' : '';
   if ($('warn').textContent !== warn) $('warn').textContent = warn;
+  monitor(now);
 }
+const on0 = res => new Set(res.filter(x => x[0] === 'on').map(x => key(x[1])));
+// タイムチャートは開いているときだけ、毎秒10回まで描き直す
+function monitor(now) {
+  if (pane !== 'monitor' || now - drawn < 100) return;
+  drawn = now; scope.draw();
+  $('clock').textContent = `${(scope.time / 1000).toFixed(1)}秒${paused ? '(停止中)' : ''}`;
+}
+$('span').onchange = () => { scope.span = +$('span').value; drawn = 0; };
 
 // ---- 説明・課題 ----
 function fillPick() {
@@ -241,7 +276,7 @@ $('src').oninput = () => { if (!typing) { push(); typing = true; } S.text = $('s
 $('src').onblur = () => typing = false;
 $('spec').oninput = () => S.spec = $('spec').value;
 function open_(n) { push(); replaying++; S = { ...S, ...load(n), spec: '' }; $('spec').value = ''; $('gresult').textContent = ''; $('hint').hidden = true; $('ai').hidden = true; render(); $('ladder').scrollTop = 0; }
-$('pick').onchange = () => { open_(+$('pick').value); if (SAMPLES[S.n].tests) openPane('book'); else if (pane === 'book') openPane(null); };
+$('pick').onchange = () => { open_(+$('pick').value); if (SAMPLES[S.n].tests && innerWidth > 700 && pane !== 'monitor') openPane('book'); else if (pane === 'book') openPane(null); };
 $('next').onclick = () => open_(S.n + 1);
 $('hintb').onclick = () => $('hint').hidden = !$('hint').hidden;
 $('ansb').onclick = () => { push(); S.text = SAMPLES[S.n].answer; render(); $('gresult').textContent = '答えを表示しました。「元に戻す」で自分の回路に戻ります。'; };
@@ -271,7 +306,7 @@ document.addEventListener('keydown', e => {
 $('ladder').addEventListener('scroll', () => ladder.close());
 let resizing = 0;
 new ResizeObserver(() => { cancelAnimationFrame(resizing); resizing = requestAnimationFrame(() => ladder.draw()); }).observe($('ladder'));
-setInterval(tick, 50);
+setInterval(() => tick(), 50);
 const boot = d => {
   if (d?.text !== undefined) S = { n: FIRST, ...d };
   $('spec').value = S.spec; render();

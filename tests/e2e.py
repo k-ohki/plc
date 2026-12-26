@@ -37,12 +37,29 @@ def run(browser, url, w, h):
     cell = lambda n, at: page.click(f'.cell[data-n="{n}"][data-at="{at}"]')
     rail = lambda n: page.click(f'#rail-{n}')
 
+    ok('初回表示に回路がある', page.locator('#ladder .rung-svg .dev').count() > 0)
+    ok('上部の操作がはみ出さない', page.evaluate("[...document.querySelectorAll('#top button, #top select')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"))
     pick('UFOキャッチャー')
     ok('ラベルが重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])
     before = page.inner_html('#machine')
     page.hover('#inputs button'); page.mouse.down(); page.wait_for_timeout(800); page.mouse.up()
     ok('ボタンで装置図が動く', page.inner_html('#machine') != before)
     ok('回路が通電表示される', page.locator('.cell.on').count() > 0)
+
+    rail('monitor'); page.wait_for_timeout(200)
+    ok('タイムチャートが表示される', page.locator('#scope .wave').count() > 10)
+    page.click('#pause'); page.wait_for_timeout(200); t0 = page.inner_text('#clock'); page.wait_for_timeout(400)
+    ok('一時停止で時間が止まる', page.inner_text('#clock') == t0, t0)
+    page.click('#stepbtn'); page.wait_for_timeout(250)
+    ok('1コマ送りで進む', page.inner_text('#clock') != t0, page.inner_text('#clock'))
+    page.click('#pause'); rail('monitor')
+
+    pick('3. オンディレイタイマ'); page.hover('#inputs button'); page.mouse.down(); page.wait_for_timeout(700)
+    value = page.locator('#ladder .value').first.text_content()
+    ok('タイマの現在値が出る', '/' in value, value)
+    ok('通電した配線が色づく', page.locator('#ladder .wire.flow').count() > 0)
+    page.mouse.up(); page.click('#simreset'); page.wait_for_timeout(200)
+    ok('リセットで現在値が消える', page.locator('#ladder .value').first.text_content().count('/') == 0)
 
     pick('4. 自己保持')
     empty = page.locator('.rung.new').get_attribute('class') and page.locator('.rung').count() - 1
@@ -118,7 +135,7 @@ def run(browser, url, w, h):
 srv, url = serve(WEB)
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for size in [(1366, 1024), (1194, 834), (834, 1194), (700, 900)]:
+    for size in [(1366, 1024), (1194, 834), (834, 1194), (700, 900), (600, 900)]:
         run(browser, url, *size)
     browser.close()
 srv.shutdown()

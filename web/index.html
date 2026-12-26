@@ -2,6 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>KVラダー編集 試作</title>
+<link rel="icon" href="data:,">
 <meta name="claude:search" content="キーエンスKVシリーズ風のラダー図を編集し、装置の動きを操作しながら確認し、AIにレビューしてもらう試作ツール。">
 <link rel="stylesheet" href="style.css">
 </head><body>
@@ -34,6 +35,11 @@
       </div>
     </div>
     <div class="pane" id="pane-parts"></div>
+    <div class="pane" id="pane-monitor">
+      <div class="scope-head"><span id="clock"></span><select id="span" aria-label="表示する時間"><option value="5000">5秒</option><option value="10000" selected>10秒</option><option value="30000">30秒</option><option value="60000">60秒</option></select></div>
+      <div id="scope"></div>
+      <div id="words"></div>
+    </div>
     <div class="pane" id="pane-check">
       <h3>簡易チェック</h3><div id="checks"></div>
       <h3>自動検証</h3>
