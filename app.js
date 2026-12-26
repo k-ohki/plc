@@ -314,7 +314,9 @@ function open_(n) { push(); replaying++; S = { ...S, ...load(n), spec: '' }; $('
 $('pick').onchange = () => { open_(+$('pick').value); if (SAMPLES[S.n].tests && innerWidth > 700 && pane !== 'monitor') openPane('book'); else if (pane === 'book') openPane(null); };
 $('next').onclick = () => open_(S.n + 1);
 $('hintb').onclick = () => $('hint').hidden = !$('hint').hidden;
-$('ansb').onclick = () => { push(); S.text = SAMPLES[S.n].answer; render(); $('gresult').textContent = '答えを表示しました。「元に戻す」で自分の回路に戻ります。'; };
+$('ansb').onclick = () => { push(); S.text = SAMPLES[S.n].answer; render(); $('gresult').textContent = '答えを表示しました。上の↶で自分の回路に戻ります。'; };
+// この課題の最初の回路に戻す(押し間違えても上の↶で取り消せる)
+$('revert').onclick = () => { push(); replaying++; S = { ...S, ...load(S.n) }; $('gresult').textContent = ''; $('hint').hidden = true; render(); };
 $('grade').onclick = () => {
   const l = SAMPLES[S.n];
   if (ladder.invalid()) { $('gresult').textContent = '未完成の回路(赤い表示)を直してから採点してください。'; return; }
