@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KVラダー編集 試作</title>
+<meta name="claude:search" content="キーエンスKVシリーズ風のラダー図を編集し、装置の動きを操作しながら確認し、AIにレビューしてもらう試作ツール。">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top">
+  <select id="pick" aria-label="プログラム"></select>
+  <div id="tools" role="toolbar" aria-label="作図道具"></div>
+  <div id="history"></div>
+</header>
+<main>
+  <div id="work">
+    <div id="ladder" class="ladder"></div>
+    <section id="dock" aria-label="操作と装置">
+      <div id="io">
+        <div id="inputs"></div>
+        <div id="outputs"></div>
+        <p id="warn" role="status"></p>
+      </div>
+      <div id="machine"></div>
+      <div id="dockbar"></div>
+    </section>
+  </div>
+  <aside id="drawer" hidden>
+    <header><h2 id="drawer-title"></h2></header>
+    <div class="pane" id="pane-book">
+      <p id="desc"></p>
+      <div id="lesson" hidden>
+        <p id="learn"></p><h3>課題</h3><p id="task"></p>
+        <div class="line"><button type="button" id="grade" class="primary">採点</button><button type="button" id="hintb">ヒント</button><button type="button" id="ansb">答え</button><button type="button" id="next">次へ</button></div>
+        <p id="hint" hidden></p><p id="gresult" role="status"></p><p id="progress" class="sub"></p>
+      </div>
+    </div>
+    <div class="pane" id="pane-parts"></div>
+    <div class="pane" id="pane-check">
+      <h3>簡易チェック</h3><div id="checks"></div>
+      <h3>自動検証</h3>
+      <p class="sub">全操作の組み合わせを調べます。同時ONを禁止する組も指定できます。</p>
+      <div class="line"><select id="ra" aria-label="デバイス1"></select><select id="rb" aria-label="デバイス2"></select><button type="button" id="radd">禁止</button></div>
+      <div id="rules" class="list"></div>
+      <div class="line"><button type="button" id="verify" class="primary">検証する</button></div>
+      <div id="result"></div>
+    </div>
+    <div class="pane" id="pane-ai">
+      <textarea id="spec" rows="4" aria-label="動作仕様" placeholder="動作仕様(例: 起動PBで3秒後にコンベア運転)"></textarea>
+      <div class="line"><button type="button" id="ask" class="primary">AIに確認してもらう</button></div>
+      <div id="ai" hidden></div>
+    </div>
+    <div class="pane" id="pane-code">
+      <textarea id="src" spellcheck="false" aria-label="ニモニック"></textarea>
+    </div>
+  </aside>
+  <nav id="rail" aria-label="パネル"></nav>
+</main>
+<div id="pop" role="dialog" aria-label="選択中の操作" hidden></div>
+<div id="menu" role="menu" hidden></div>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="fm" accept=".mnm,.txt" hidden><input type="file" id="fc" accept=".csv,.txt" hidden>
+<script type="module" src="app.js"></script>
+</body></html>
