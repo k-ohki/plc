@@ -170,11 +170,12 @@ function tick(step) {
   lastLines = new Set(res.filter(x => x[0] === 'line').map(x => x[1]));
   const values = new Map(), words = [];
   for (const [kind, d, v, preset] of res) {
-    if (kind === 'timer') values.set(d, { now: +v, text: (Math.floor(+v / 100) / 10).toFixed(1) });
-    if (kind === 'counter') values.set(d, { now: +v, text: v });
-    if (kind === 'word') words.push(`${d} = ${v}`);
+    // KVのタイマは減算式: 設定値から減り、0で接点ON
+    if (kind === 'timer') values.set(key(d), { text: `${(Math.ceil(Math.max(0, preset - v) / 100) / 10).toFixed(1)}s` });
+    if (kind === 'counter') values.set(key(d), { text: v });
+    if (kind === 'word') { values.set(key(d), { text: v }); words.push(`${d} = ${v}`); }
   }
-  ladder.show(lastLines, values);
+  ladder.show(lastLines, values, on0(res));
   scope.push(dt, on0(res), key);
   const list = [...new Set(words)].join('  ');
   if ($('words').textContent !== list) $('words').textContent = list;

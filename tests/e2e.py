@@ -56,10 +56,16 @@ def run(browser, url, w, h):
 
     pick('3. オンディレイタイマ'); page.hover('#inputs button'); page.mouse.down(); page.wait_for_timeout(700)
     value = page.locator('#ladder .value').first.text_content()
-    ok('タイマの現在値が出る', '/' in value, value)
+    ok('タイマの現在値が減算で出る', value.endswith('s') and float(value[:-1]) < 3.0, value)
+    ok('導通中の接点とONのコイルを塗る', page.locator('#ladder .cell.on .state').count() > 0 and page.locator('#ladder .coil.lit').count() > 0)
     ok('通電した配線が色づく', page.locator('#ladder .wire.flow').count() > 0)
     page.mouse.up(); page.click('#simreset'); page.wait_for_timeout(200)
-    ok('リセットで現在値が消える', page.locator('#ladder .value').first.text_content().count('/') == 0)
+    ok('リセットで現在値が設定値に戻る', page.locator('#ladder .value').first.text_content() == '3.0s', page.locator('#ladder .value').first.text_content())
+    ok('現在値と他の文字が重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])
+    rail('code'); page.fill('#src', 'DEVICE:135\n;MODULE:Main\n;MODULE_TYPE:0\nLD CR2002\nINC DM0\nLD>= DM0 #3\nOUT R500\nEND\nENDH\n'); page.wait_for_timeout(600)
+    ok('データの現在値が出る', int(page.locator('#ladder .value').first.text_content()) > 3)
+    ok('比較命令の回路にも状態と値が出る', page.locator('#ladder pre span.on').count() == 2 and 'DM0=' in page.inner_text('#ladder pre'), page.inner_text('#ladder pre') if page.locator('#ladder pre').count() else '')
+    rail('code')
 
     pick('4. 自己保持')
     empty = page.locator('.rung.new').get_attribute('class') and page.locator('.rung').count() - 1

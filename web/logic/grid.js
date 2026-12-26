@@ -73,7 +73,7 @@ function emit(e) {
   return out;
 }
 export function compileRung(g) {
-  if (g.raw) return { lines: g.raw.map(t => ({ t })) };
+  if (g.raw) return { lines: g.raw.map((t, k) => ({ t, at: `raw,${k}` })) };
   if (isEmpty(g)) return { lines: [] };
   const fail = (error, at) => ({ lines: [], error, at });
   // 接続点をまとめる。左母線はすべて同じ点

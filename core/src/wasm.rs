@@ -62,6 +62,7 @@ pub unsafe extern "C" fn scan(ptr: *mut u8, len: usize, dt: u32) -> usize {
                 Op::Timer(d, preset, unit) => out += &format!("timer\t{}\t{}\t{}\n", p.names[*d], st.acc[*d].min(value(preset).max(0) as u64 * unit), value(preset).max(0) as u64 * unit),
                 Op::Counter(d, preset, _) => out += &format!("counter\t{}\t{}\t{}\n", p.names[*d], st.acc[*d], value(preset).max(0)),
                 Op::Mov(_, d) | Op::Inc(d) | Op::Dec(d) => out += &format!("word\t{}\t{}\n", p.names[*d], st.words[*d]),
+                Op::Compare(_, _, x, y) => for a in [x, y] { if let Arg::Dev(d) = a { out += &format!("word\t{}\t{}\n", p.names[*d], st.words[*d]); } },
                 _ => {}
             }
         }

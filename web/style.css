@@ -1,11 +1,11 @@
 /* 色は無彩色を基本にし、意味のある3色だけ使う: 通電=緑, 選択=青, 異常=赤 */
 :root {
   --bg: #eef0f2; --paper: #fff; --chrome: #f8f9fa; --ink: #17202a; --sub: #52606d; --line: #d3d9df; --edge: #7a8591;
-  --sel: #0a5cc0; --sel-bg: #e3eefc; --live: #04703a; --live-bg: #dcf3e6; --bad: #b3261e; --bad-bg: #fbe9e7; --on-sel: #fff;
+  --sel: #0a5cc0; --sel-bg: #e3eefc; --live: #04703a; --live-bg: #dcf3e6; --bad: #b3261e; --bad-bg: #fbe9e7; --on-sel: #fff; --on-live: #fff;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0f1317; --paper: #171c22; --chrome: #1c2229; --ink: #e8ecf0; --sub: #a3afba; --line: #2e3741; --edge: #6e7b88;
-    --sel: #7ab8ff; --sel-bg: #1d3350; --live: #4fdc8e; --live-bg: #143524; --bad: #ff8a80; --bad-bg: #3d1f1d; --on-sel: #0b1520; }
+    --sel: #7ab8ff; --sel-bg: #1d3350; --live: #4fdc8e; --live-bg: #143524; --bad: #ff8a80; --bad-bg: #3d1f1d; --on-sel: #0b1520; --on-live: #0b1a12; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -55,7 +55,15 @@ main { flex: 1; display: flex; min-height: 0; }
 .cell.sel > rect:first-child { fill: var(--sel-bg); stroke: var(--sel); }
 .rung-svg .cell.on .sym { stroke: var(--live); stroke-width: 2.4; }
 .rung-svg path.wire.flow { stroke: var(--live); stroke-width: 2.4; }
-.rung-svg .cell.on .coil { stroke: var(--live); stroke-width: 2.4; fill: var(--live-bg); }
+/* モニタ表示: 導通中の接点とONのコイルは塗りつぶす */
+.rung-svg .state { fill: transparent; stroke: none; }
+.rung-svg .cell.on .state { fill: var(--live); opacity: .45; }
+.rung-svg .cell .coil.lit { fill: var(--live); stroke: var(--live); }
+.rung-svg .cell .coil.lit ~ text.in { fill: var(--on-live); }
+.rung-svg .cell text.value { fill: var(--live); font-weight: 700; font-size: 11px; }
+.rung pre span.on { background: var(--live); color: var(--on-live); }
+.rung pre em { margin-left: 8px; font-style: normal; font-weight: 700; color: var(--live); }
+.rung-svg .cell.on .coil { stroke: var(--live); stroke-width: 2.4; }
 .rung-svg .cell.on text.dev, .rung-svg .cell.on text.in { fill: var(--live); font-weight: 700; }
 .rung.new { opacity: .55; }
 .rung.new .rung-svg .bus { stroke-dasharray: 3 4; }
