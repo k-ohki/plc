@@ -1,0 +1,19 @@
+name: Publish to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'tools/publish-pages.sh', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tools/publish-pages.sh
