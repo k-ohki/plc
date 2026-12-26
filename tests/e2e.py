@@ -34,6 +34,7 @@ def run(browser, url, w, h):
     src = lambda: page.input_value('#src').split('END')[0].strip().split('\n')
     pick = lambda name: (page.select_option('#pick', label=name), page.wait_for_timeout(150))
     tool = lambda name: page.click(f'#tools [aria-label="{name}"]')
+    mode = lambda m: (page.click(f'#mode-{m}'), page.wait_for_timeout(200))
     cell = lambda n, at: page.click(f'.cell[data-n="{n}"][data-at="{at}"]')
     rail = lambda n: page.click(f'#rail-{n}')
 
@@ -57,6 +58,13 @@ def run(browser, url, w, h):
     t1 = page.inner_text('#clock'); page.fill('#back', '0'); page.wait_for_timeout(200)
     ok('停止中は過去にさかのぼれる', page.is_visible('#back') and page.inner_text('#clock') != t1, t1 + ' -> ' + page.inner_text('#clock'))
     page.click('#pause'); page.select_option('#span', '10000'); page.click('#chartbtn')
+    ok('モニタ中は編集ツールを出さない', not page.is_visible('#tools') and not page.is_visible('#undo') and not page.is_visible('#rail-parts'))
+    page.click('.cell[data-n="0"][data-at="0,0"]'); ok('モニタ中は回路を編集しない', not page.is_visible('#pop'))
+    mode('edit')
+    ok('編集モードは編集ツールだけ', page.is_visible('#tools') and not page.is_visible('#pause') and not page.is_visible('#chartbtn') and not page.is_visible('#dock'))
+    ok('編集モードは通電表示をしない', page.locator('#ladder .cell.on, #ladder .wire.flow, #ladder .coil.lit').count() == 0)
+    ok('編集ツールがはみ出さない', page.evaluate("[...document.querySelectorAll('#top button, #top select')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"))
+    mode('monitor')
     ok('チャートを閉じられる', not page.is_visible('#pane-monitor'))
     ok('上部バーが横にはみ出さない', page.evaluate('document.getElementById("top").scrollWidth <= document.getElementById("top").clientWidth'))
 
@@ -73,12 +81,12 @@ def run(browser, url, w, h):
     ok('比較接点と応用命令が図になる', page.locator('#ladder pre').count() == 0 and page.locator('#ladder .rung-svg').count() == 4)
     ok('比較接点と出力が導通する', page.locator('#ladder .cell.on .state').count() >= 1 and page.locator('#ladder .coil.lit').count() == 1)
     ok('応用命令の文字が重ならない', not page.evaluate(OVERLAP), page.evaluate(OVERLAP)[:5])
+    mode('edit')
     page.click('.cell[data-n="1"][data-at="0,0"]'); page.fill('#pop [aria-label="比較する値2"]', 'K5'); page.press('#pop [aria-label="比較する値2"]', 'Tab'); page.wait_for_timeout(100)
     ok('比較接点を編集できる', 'LD>= D0 K5' in page.input_value('#src'), page.input_value('#src'))
     page.keyboard.press('Escape'); rail('code')
-    page.fill('#src', 'LD X0\nMC N0 M100\nLD X1\nOUT Y0\nMCR N0\nEND\n') if False else None
 
-    pick('4. 自己保持')
+    mode('edit'); pick('4. 自己保持')
     empty = page.locator('.rung.new').get_attribute('class') and page.locator('.rung').count() - 1
     start = src() if page.input_value('#src') else []
     tool('a接点'); cell(empty, '0,0')
@@ -114,7 +122,7 @@ def run(browser, url, w, h):
     page.fill('#pane-parts textarea', 'テスト'); page.click('#pane-parts button:has-text("AIで作成")'); page.wait_for_timeout(300)
     ok('AIで作成のプレビュー', page.locator('#pane-parts .preview .rung-svg').count() == 1)
 
-    pick('4. 自己保持'); rail('book') if not page.is_visible('#pane-book') else None
+    mode('monitor'); mode('edit'); pick('4. 自己保持'); rail('book') if not page.is_visible('#pane-book') else None
     page.click('#ansb'); page.click('#grade')
     ok('課題を採点できる', page.inner_text('#gresult').startswith('正解'), page.inner_text('#gresult'))
     page.click('#revert')
@@ -140,6 +148,7 @@ def run(browser, url, w, h):
     rail('code')
     ok('パネルを閉じられる', not page.is_visible('#drawer'))
 
+    mode('edit')
     page.click('#history [aria-label="その他"]')
     ok('メニューが画面内に出る', in_view(page, '#menu'))
     page.click('#menu button:has-text("コメントを表示")')

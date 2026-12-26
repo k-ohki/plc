@@ -48,12 +48,18 @@ function selectTool(name) {
   for (const b of $('tools').children) { const on = b.dataset.tool === name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   ladder.setTool(name);
 }
-for (const [name, label] of TOOLS) $('tools').append(iconButton(name, label, () => selectTool(name), { className: `icon${name === 'select' ? ' on' : ''}` }));
+// 何のボタンか分かるように、アイコンの下に名前を出す
+const labeled = (name, text, label, onclick, props) => {
+  const b = iconButton(name, label, onclick, { className: 'icon tab', ...props });
+  b.append(el('span', { textContent: text }));
+  return b;
+};
+for (const [name, label] of TOOLS) $('tools').append(labeled(name, label, label, () => selectTool(name), { className: `icon tab${name === 'select' ? ' on' : ''}` }));
 for (const b of $('tools').children) b.dataset.tool = b.title === '選択' ? 'select' : TOOLS.find(t => t[1] === b.title)[0];
 $('history').append(
-  iconButton('undo', '元に戻す', () => travel(past, future), { id: 'undo' }),
-  iconButton('redo', 'やり直す', () => travel(future, past), { id: 'redo' }),
-  iconButton('more', 'その他', e => { e.stopPropagation(); $('menu').hidden ? openMenu() : $('menu').hidden = true; }));
+  labeled('undo', '戻る', '元に戻す', () => travel(past, future), { id: 'undo' }),
+  labeled('redo', '進む', 'やり直す', () => travel(future, past), { id: 'redo' }),
+  labeled('more', 'その他', 'その他', e => { e.stopPropagation(); $('menu').hidden ? openMenu() : $('menu').hidden = true; }));
 
 function openMenu() {
   const item = (label, fn, checked) => el('button', { type: 'button', role: 'menuitem', textContent: (checked === undefined ? '' : checked ? '✓ ' : '　') + label, onclick: () => { $('menu').hidden = true; fn(); } });
@@ -94,18 +100,8 @@ function openPane(name) {
     if (n === name) $('drawer-title').textContent = label;
   }
 }
-for (const [name, label] of PANES.filter(p => p[0] !== 'monitor')) {
-  const b = iconButton(name === 'ai' ? 'ai' : name, label, () => openPane(pane === name ? null : name), { id: `rail-${name}`, className: 'icon tab' });
-  b.append(el('span', { textContent: label.replace('説明・', '').replace('AI確認', 'AI').replace('ニモニック', 'コード') }), el('em', { id: `badge-${name}`, hidden: true }));
-  $('rail').append(b);
-}
-
-// ---- 実行(一時停止・コマ送り・チャート) ----
-const labeled = (name, text, label, onclick, props) => {
-  const b = iconButton(name, label, onclick, { className: 'icon tab', ...props });
-  b.append(el('span', { textContent: text }));
-  return b;
-};
+// 右側は上から、モード切替・実行(モニタ中のみ)・パネル
+let mode = pref('mel-mode', 'monitor');
 function setPaused(v) {
   paused = v; drawn = 0;
   if (!v) $('back').value = 0;
@@ -114,15 +110,34 @@ function setPaused(v) {
 const stepOnce = () => { if (!paused) setPaused(true); tick(100); };
 function drawRun() {
   const [name, text] = paused ? ['play', '再開'] : ['pause', '一時停止'];
-  const b = labeled(name, text, text, () => setPaused(!paused), { id: 'pause', className: `icon tab${paused ? ' on' : ''}` });
-  $('pause').replaceWith(b);
+  $('pause').replaceWith(labeled(name, text, text, () => setPaused(!paused), { id: 'pause', className: `icon tab run${paused ? ' on' : ''}` }));
   $('pause2').innerHTML = `${icon(name)}<span>${text}</span>`;
   $('pause2').classList.toggle('on', paused);
 }
-$('run').append(
-  el('button', { id: 'pause' }),
-  labeled('step', 'コマ送り', '0.1秒進める', stepOnce, { id: 'stepbtn' }),
-  labeled('monitor', 'チャート', 'タイムチャート', () => openPane(pane === 'monitor' ? null : 'monitor'), { id: 'chartbtn' }));
+function setMode(v) {
+  mode = v; keep('mel-mode', v); ladder.close();
+  document.body.dataset.mode = v;
+  for (const m of ['edit', 'monitor']) { const b = $(`mode-${m}`); b.classList.toggle('on', m === v); b.setAttribute('aria-pressed', m === v); }
+  ladder.locked = v === 'monitor';
+  if (v === 'edit') selectTool('select');
+  // そのモードで使えないパネルは閉じる
+  if (pane === (v === 'edit' ? 'monitor' : 'parts')) openPane(null);
+  setPaused(false); replaying++; buildSim();
+}
+$('rail').append(
+  el('div', { className: 'modes', role: 'group', 'aria-label': 'モード' },
+    labeled('pencil', '編集', '編集モード', () => setMode('edit'), { id: 'mode-edit' }),
+    labeled('eye', 'モニタ', 'モニタモード', () => setMode('monitor'), { id: 'mode-monitor', className: 'icon tab run' })),
+  el('div', { className: 'runs', role: 'group', 'aria-label': '実行' },
+    el('button', { id: 'pause' }),
+    labeled('step', 'コマ送り', '0.1秒進める', stepOnce, { id: 'stepbtn', className: 'icon tab run' }),
+    labeled('reset', 'リセット', '状態をリセット', () => { replaying++; buildSim(); }, { id: 'simreset', className: 'icon tab run' }),
+    labeled('monitor', 'チャート', 'タイムチャート', () => openPane(pane === 'monitor' ? null : 'monitor'), { id: 'chartbtn', className: 'icon tab run' })));
+for (const [name, label] of PANES.filter(p => p[0] !== 'monitor')) {
+  const b = iconButton(name === 'ai' ? 'ai' : name, label, () => openPane(pane === name ? null : name), { id: `rail-${name}`, className: 'icon tab' });
+  b.append(el('span', { textContent: label.replace('説明・', '').replace('AI確認', 'AI').replace('ニモニック', 'コード') }), el('em', { id: `badge-${name}`, hidden: true }));
+  $('rail').append(b);
+}
 $('pause2').onclick = () => setPaused(!paused);
 $('step2').innerHTML = icon('step'); $('step2').title = '0.1秒進める'; $('step2').setAttribute('aria-label', '0.1秒進める'); $('step2').onclick = stepOnce;
 drawRun();
@@ -132,8 +147,8 @@ openPane(null);
 let dockOpen = pref('kv-dock', '1') === '1';
 function drawDockBar() {
   $('dockbar').replaceChildren(
-    iconButton('reset', '状態をリセット', () => { replaying++; buildSim(); }, { id: 'simreset' }),
     plant ? iconButton(dockOpen ? 'down' : 'up', dockOpen ? '装置図を隠す' : '装置図を表示', () => { dockOpen = !dockOpen; keep('kv-dock', dockOpen ? '1' : '0'); drawDockBar(); }) : '');
+  $('dock').hidden = mode === 'edit';
   $('machine').hidden = !plant || !dockOpen;
   $('dock').classList.toggle('device', !!plant && dockOpen);
 }
@@ -184,11 +199,13 @@ function buildSim() {
   for (const x of info) if (x[0] === 'input') used.set(key(x[1]), x[1]);
   scope.reset([...used.values()].filter(d => /^(X|Y|M|L|B|S|F|T|ST|C)\d/.test(d)), S.cm);
   lastLines = new Set(); drawn = 0;
+  if (mode === 'edit') ladder.show(new Set(), new Map(), new Set());
   tick(0);
 }
 // step: 一時停止中に指定ミリ秒だけ進める
 function tick(step) {
   const now = performance.now(), elapsed = Math.min(now - last, 200); last = now;
+  if (mode === 'edit') return;
   if (paused && step === undefined) return monitor(now);
   const dt = step ?? elapsed;
   const sensed = plant && !manual ? plant.d.sense(plant.s) : [];
@@ -263,6 +280,7 @@ function renderRules() {
 $('radd').onclick = () => { const a = $('ra').value, b = $('rb').value; if (a && b && a !== b) { push(); S.rules.push([a, b]); renderRules(); } };
 // 検証で見つけた手順をシミュレータ上で1手ずつ再現する
 async function replay(steps) {
+  if (mode !== 'monitor') setMode('monitor');
   const id = ++replaying; buildSim(); manual = true;
   for (const e of steps) {
     await new Promise(r => setTimeout(r, 700));
@@ -297,7 +315,7 @@ function render() {
   model = parse(S.text);
   fillPick(); showText(); buildSim();
   const found = [...errors, ...check(model, S.cm)];
-  $('checks').replaceChildren(...found.map(f => el('button', { type: 'button', className: 'finding', textContent: `${f.i + 1}行目: ${f.msg}`, onclick: () => ladder.selectLine(f.i) })));
+  $('checks').replaceChildren(...found.map(f => el('button', { type: 'button', className: 'finding', textContent: `${f.i + 1}行目: ${f.msg}`, onclick: () => { if (mode !== 'edit') setMode('edit'); ladder.selectLine(f.i); } })));
   if (!found.length) $('checks').textContent = '指摘はありません';
   $('badge-check').hidden = !found.length; $('badge-check').textContent = found.length;
   if ($('src').value !== S.text) $('src').value = S.text;
@@ -338,7 +356,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('menu').hidden = true; ladder.close(); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea')) { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); }
+  if (mode === 'edit' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea')) { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); }
 });
 $('ladder').addEventListener('scroll', () => ladder.close());
 let resizing = 0;
@@ -347,6 +365,7 @@ setInterval(() => tick(), 50);
 const boot = d => {
   if (d?.plc === 'fx5') S = { n: FIRST, ...d };
   $('spec').value = S.spec; render();
+  setMode(mode);
   ladder.comments = pref('kv-cm', '0') === '1'; ladder.density = pref('kv-density', 'auto');
 };
 window.claude?.hot?.snapshot(() => S);

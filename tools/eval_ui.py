@@ -16,7 +16,7 @@ MEASURE = r"""() => {
   const inside = rungs.filter(e => { const r = e.getBoundingClientRect(); return r.top >= L.top - 1 && r.bottom <= Math.min(L.bottom, vh) + 1 && r.right <= vw + 1; });
   const controls = q('button,select,input:not([type=file]),textarea,summary,label.file').filter(e => !e.closest('#ladder') && shown(e));
   const big = controls.filter(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height) >= 43.5; });
-  const cells = q('#ladder .cell > rect:first-child').map(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); });
+  const cells = q('#ladder .cell > rect:first-child').map(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // 非表示のマスは除く
   const rgb = c => { const m = c.match(/[\d.]+/g); if (!m) return null; const k = c.startsWith('color(') ? 255 : 1; return [m[0] * k, m[1] * k, m[2] * k, m[3] === undefined ? 1 : +m[3]]; };
   const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
   const bg = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c[3] > .5) return c; } return [255, 255, 255]; };
